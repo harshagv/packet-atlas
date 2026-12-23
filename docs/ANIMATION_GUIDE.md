@@ -42,6 +42,7 @@ A step has a title, a caption, and `set`: the changes it makes to the state. The
 | `plot` | One value over time | A7 |
 | `streams` | The same packets in several panels, to compare who waits | A8 |
 | `gauges` | Several limits side by side, and which one is full | A19 |
+| `waterfall` | One request, step by step, and how long each step took | A26 |
 | `wrap` | One packet drawn large, with every header and its size, on its way through a tunnel | A20; A23, between hosts |
 
 Positions are given twice, as `{ wide, narrow }`. The wide drawing is used when the stage has at least 840 px. The narrow one is a layout of its own, about 358 units across. It is not a smaller copy.
@@ -58,6 +59,7 @@ Positions are given twice, as `{ wide, narrow }`. The wide drawing is used when 
 - **A packet inside a packet.** `headers` is the original packet. `outer` holds the headers that a tunnel has put around it. Remove them with `outer: null`. The inspector and the text version then say "Wrapped in". In `map`, the packet gets a second ring. A header that encrypts but is not TLS, such as ESP, goes under `tls` with `code: 'ENC'`.
 - **Sizes (`wrap`).** Every header needs `bytes`. The bar adds them up and compares them with `mtu`. An Ethernet header on the very outside is not counted, because an MTU does not count it either. Show exactly one packet.
 - **Loads (`gauges`).** `loads` gives each gauge its `users`, its `attack`, and `shield: true` when the defence is on. The engine works out how many users still get an answer: the fullest gauge decides. Say in the caption that the numbers are invented.
+- **Times (`waterfall`).** `timers` gives each step only the moment at which it ended (`at`, in milliseconds, the way `curl -w` counts), and `trip` for the part of it that is one round trip. Where a bar begins, how long it is and how far the axis goes are worked out. Use times that you measured. `tone: 'bad'` marks the step that takes too long.
 - **Names of cases.** All "Break it" cases of a scene stand in one row, whichever view they belong to. Give each its own name. A test checks this.
 - **Curves (`plot`).** Compute the points in the scene file with a small function, and say in the caption that the numbers are simplified. One axis each way, never two.
 

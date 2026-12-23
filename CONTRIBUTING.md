@@ -17,6 +17,10 @@ Corrections are the most useful thing you can send. If a fact is wrong, open an 
 - Say so when something applies to one vendor only.
 - Use only `example.com`, the documentation ranges (RFC 5737, RFC 3849) and private addresses (RFC 1918).
 
+## Cases
+
+The casebook lives in `src/data/cases.ts`. A case begins with what you would see, never with the cause. Give two or three hints that each make the search smaller, then the answer, a command that proves it, and a link to the section that explains it. If the output was not recorded from a real run, set `example: true`. The tests check that hints, commands and links are there.
+
 ## Security content
 
 It is defensive: how an attack works, how to notice it, how to stop it. We do not accept attack tools, or scripts aimed at systems the reader does not own. Labs run on the reader's own machine only.

@@ -4,8 +4,6 @@ Networking explained one packet at a time, for software engineers and security e
 
 Site: https://packet-atlas.harshagv.me (not live yet)
 
-**Status:** 22 of 23 lessons are finished.
-
 1. [Journey of a web request](src/content/lessons/web-request.mdx)
 2. [Models and encapsulation](src/content/lessons/layers.mdx)
 3. [Layer 2: the local network](src/content/lessons/layer-2.mdx)
@@ -28,8 +26,9 @@ Site: https://packet-atlas.harshagv.me (not live yet)
 20. [Email security](src/content/lessons/email-security.mdx)
 21. [Linux networking and overlays](src/content/lessons/linux-networking.mdx), with labs for [namespaces](labs/netns/README.md) and [VLANs](labs/vlan/README.md)
 22. [Kubernetes networking](src/content/lessons/kubernetes.mdx), with a [lab](labs/kind/README.md)
+23. [Performance, troubleshooting and practice](src/content/lessons/practice.mdx)
 
-Lesson 23, on performance and troubleshooting, comes next.
+The [casebook](src/data/cases.ts) then has 34 broken networks to practise on, with hints and answers, and 22 quick questions.
 
 ## Run it
 

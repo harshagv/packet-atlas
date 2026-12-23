@@ -108,6 +108,17 @@ Values used in lessons 16 to 22, all checked on 2026-12-23:
 - Without ready pods, a Service refuses at once. A Gateway should answer 503 ([Gateway API](https://gateway-api.sigs.k8s.io/)).
 - Flannel does not enforce NetworkPolicy by itself. Its Helm chart can add a component that does.
 
+Values used in lesson 23, A26 and the casebook, all checked on 2026-12-24:
+
+- `curl -w` counts every value from the start, not from the step before ([curl](https://curl.se/docs/manpage.html#-w)).
+- "Round-trip delay" is defined in [RFC 2681](https://www.rfc-editor.org/rfc/rfc2681), loss in [RFC 7680](https://www.rfc-editor.org/rfc/rfc7680). [RFC 3393](https://www.rfc-editor.org/rfc/rfc3393) avoids the word "jitter" and says "delay variation". `mdev` is explained in [ping(8)](https://man7.org/linux/man-pages/man8/ping.8.html).
+- Bufferbloat, CoDel and FQ-CoDel: [RFC 8289](https://www.rfc-editor.org/rfc/rfc8289) and [RFC 8290](https://www.rfc-editor.org/rfc/rfc8290).
+- Routers may limit how many ICMP errors they send ([RFC 1812](https://www.rfc-editor.org/rfc/rfc1812) section 4.3.2.8). Linux does so by default. In the test network, `mtr` showed 55% loss in the middle at five probes a second, and none at one a second.
+- One connection on a line of 200 Mbit/s, measured with iperf3 for 20 seconds: 190 Mbit/s at a round trip of 20 ms, 8.7 with 1% loss. 155 Mbit/s at 160 ms, 2.4 with 1% loss. These depend on the system. Linux 7.0 with CUBIC was used.
+- Bufferbloat on a line of 20 Mbit/s: 14 ms idle, 214 to 351 ms with a buffer of 1,500 kB, 23 to 36 ms with 60 kB, at nearly the same throughput.
+- AWS keeps 5 addresses of every subnet, so a /28 has 11 ([AWS](https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html)). A firewall instance in the path needs "source/destination check" off on AWS and "IP forwarding" on for Azure.
+- A resolver on Linux waits 5 seconds before it asks again ([resolv.conf(5)](https://man7.org/linux/man-pages/man5/resolv.conf.5.html)). nginx waits 60 seconds for the application (`proxy_read_timeout`).
+
 **Where practice differs from the standard.** RFC 6298 repeats a SYN after 1 second and then doubles the wait: 1, 3, 7 seconds. Lesson 1 and A1 show that. Current Linux repeats the first few at a steady pace. The test network showed 1, 2, 3, 4, 5, 7 and 11 seconds. Lesson 6 says so.
 
 ## How the command output was made
@@ -118,5 +129,6 @@ Values used in lessons 16 to 22, all checked on 2026-12-23:
 - **Lesson 19**: `nc` and `curl` against a company network are examples that were not run. The token was made and read as shown.
 - **Lesson 20**: The DNS records are real answers for example.com. The `Authentication-Results` header is an example. `file` was run on macOS.
 - **Lesson 22**: The output comes from the lab in `labs/kind`, with kind 0.33.0 and Kubernetes 1.37.0 on macOS, run on 2026-12-23 and shortened. The Gateway API objects in the text were not applied to a cluster.
+- **Lesson 23, A26 and the casebook**: The same kind of private test network, on 2026-12-23 and 2026-12-24. Delay, loss and queues were added with `tc`. The slow DNS answer is a resolver that never replies, the slow application waits on purpose, and the distant server has 150 ms of delay. Output is shortened, and names and addresses are changed. Three casebook outputs were written by hand, and the page says so: the private name with a public address, the log behind a load balancer, and the mail header with its DMARC record. In "Refused in one environment", the two lines were recorded separately. For "The shop can reach the payroll database", the empty list of policies is real, but the connection between the two pods was not recorded.
 - **Lesson 1**: `curl` output is from real runs against example.com on 2026-12-23, shortened, with public addresses replaced. The `ip route get` output comes from a container with the addresses shown.
 - **Lesson 8**: The machine used for writing sits behind a DNS proxy that intercepts port 53. So the `dig` output comes from a private test network in a container: four BIND 9.20 servers that act as root, `com`, `example.com` and resolver, on the addresses used in A9. It also confirmed the "stale cache" and "name does not exist" cases of A9.

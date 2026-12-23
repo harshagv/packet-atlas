@@ -10,7 +10,7 @@ Read on 2026-12-22 and 2026-12-23.
 - **Partly read**: only part of it could be reached. The note says which part.
 - **Unavailable**: it could not be opened. Its content was not guessed.
 
-"Lesson" is the one lesson that absorbs the source. Lessons 1 to 22 exist. Lesson 23 comes last.
+"Lesson" is the one lesson that absorbs the source. All 23 lessons exist.
 
 ## Main notes
 
@@ -19,7 +19,7 @@ Read on 2026-12-22 and 2026-12-23.
 | `_sources/networking-guide.txt` | Unavailable | All | The folder `_sources/` was not on the machine, and no file with this name was found. Looked for again on 2026-12-23. |
 | `_sources/security-topics.txt` | Unavailable | 16 to 20 | Same. |
 
-These two are the main sources, so this matters. Until they arrive, lessons follow the "must cover" lists in the brief. When they do, this file gets a section-by-section map, and lessons 1 to 22 are checked against them.
+These two are the main sources, so this matters. Until they arrive, lessons follow the "must cover" lists in the brief. When they do, this file gets a section-by-section map, and all lessons are checked against them.
 
 **Open gap: the CIDR examples.** The brief asks for the worked examples in the notes to be tested. Lesson 4 and `tests/unit/cidr.test.ts` use examples of our own instead. Add the ones from the notes when they arrive.
 
@@ -94,8 +94,10 @@ These two are the main sources, so this matters. Until they arrive, lessons foll
 | VLAN | course, notes | Lesson 3 for the idea. Lesson 21 next to VXLAN, with a lab. |
 | Namespaces, veth and bridges | aiengineer.net, course | Lesson 21 |
 | Service mesh and mTLS | notes | Lesson 11 for mTLS. Lesson 22 for the mesh. |
+| Latency, bandwidth and loss | none | Lesson 23. Lesson 6 has the bandwidth-delay product. |
+| Finding a fault | notes (toolkits, lost), Appendix B of the brief | Lesson 23 for the method. The [casebook](../src/data/cases.ts) for practice: 26 scenarios, 8 security scenarios and 22 quick questions. Lesson 2 has the ladder from layer 1 to layer 7. |
 | Pod networking | aiengineer.net, freeCodeCamp, ITNext | Lesson 22, built on lesson 21. |
 
 ## Images lost from the notes
 
-The layer diagram, subnetting, DNS and two troubleshooting toolkits were images and are gone. The replacements are original: A1 for the layers, A9 for DNS, A4 for subnetting, and lesson 23 for troubleshooting.
+The layer diagram, subnetting, DNS and two troubleshooting toolkits were images and are gone. The replacements are original: A1 for the layers, A9 for DNS, A4 for subnetting, and lesson 23 with A26 for the troubleshooting toolkits.
