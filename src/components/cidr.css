@@ -1,0 +1,66 @@
+.cidr {
+  margin-block: 1.5rem 2rem;
+  padding-block: 1.25rem;
+  border-block: 1.5px solid var(--line-2);
+}
+
+.cidr-field label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-weight: 640;
+}
+
+.cidr-field input {
+  width: 100%;
+  max-width: 22rem;
+  height: 2.9rem;
+  padding: 0 0.8rem;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+}
+
+.cidr-field input[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+
+.cidr-error {
+  margin-top: 0.4rem;
+  color: var(--bad);
+}
+
+.cidr-result {
+  margin-top: 0.4rem;
+}
+
+/* Tall enough for all facts, so that a typing error does not move the page. */
+.cidr-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  align-content: start;
+  gap: 0.7rem 1.5rem;
+  min-height: 13.5rem;
+  margin-block: 1.25rem;
+}
+
+.cidr-facts dt {
+  font-size: 0.9rem;
+  color: var(--ink-3);
+}
+
+.cidr-facts dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  .cidr-facts {
+    grid-template-columns: 1fr;
+    min-height: 28rem;
+  }
+}

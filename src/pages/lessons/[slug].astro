@@ -3,6 +3,7 @@ import { render } from 'astro:content';
 import type { GetStaticPaths } from 'astro';
 import Base from '../../layouts/Base.astro';
 import Check from '../../components/Check.astro';
+import CidrTool from '../../components/CidrTool.astro';
 import LayerStack from '../../components/LayerStack.astro';
 import Link from '../../components/Link.astro';
 import Note from '../../components/Note.astro';
@@ -30,7 +31,7 @@ const { item, before, after } = Astro.props;
 const { lesson, entry } = item;
 const { Content, headings } = await render(entry);
 const contents = headings.filter((h) => h.depth === 2);
-const components = { a: Link, table: Table, Check, Note, Rows, SceneFigure, Term, Terminal };
+const components = { a: Link, table: Table, Check, CidrTool, Note, Rows, SceneFigure, Term, Terminal };
 ---
 <Base title={`${lesson.title} | ${SITE.name}`} description={entry.data.description}>
   <article>
