@@ -1,0 +1,296 @@
+---
+description: How mail travels, why anybody can write any sender, how SPF, DKIM and DMARC catch it together, and how to switch them on without losing mail.
+minutes: 18
+checked: 2026-12-23
+keywords: [email, smtp, spf, dkim, dmarc, alignment, spoofing, phishing, spam, bec, business email compromise, envelope from, return-path, mail from, arc, mta-sts, tls-rpt, bimi, attachment, malware, p=none, p=quarantine, p=reject, selector, forwarding, mailing list, null mx]
+reading:
+  - title: 'RFC 9989: Domain-based Message Authentication, Reporting, and Conformance'
+    url: https://www.rfc-editor.org/rfc/rfc9989
+    note: DMARC since May 2026. Older texts describe RFC 7489, which it replaces.
+  - title: 'RFC 7208: Sender Policy Framework'
+    url: https://www.rfc-editor.org/rfc/rfc7208
+    note: SPF, with the limit of ten lookups in section 4.6.4.
+  - title: 'RFC 6376: DomainKeys Identified Mail Signatures'
+    url: https://www.rfc-editor.org/rfc/rfc6376
+    note: DKIM. RFC 8301 updates which algorithms and key sizes to use.
+  - title: 'RFC 7960: Interoperability Issues between DMARC and Indirect Email Flows'
+    url: https://www.rfc-editor.org/rfc/rfc7960
+    note: Everything that can go wrong with forwarders and mailing lists.
+  - title: 'RFC 8461: SMTP MTA Strict Transport Security'
+    url: https://www.rfc-editor.org/rfc/rfc8461
+    note: How a domain demands encryption for the mail it receives.
+  - title: 'Google: email sender guidelines'
+    url: https://support.google.com/a/answer/81126
+    note: What Gmail asks of everybody, and of senders of many messages.
+  - title: 'CISA and partners: phishing guidance, stopping the attack cycle at phase one'
+    url: https://www.cisa.gov/resources-tools/resources/phishing-guidance-stopping-attack-cycle-phase-one
+    note: Practical steps for small and large organisations.
+  - title: 'Cloudflare: what are DMARC, DKIM and SPF?'
+    url: https://www.cloudflare.com/learning/email-security/dmarc-dkim-spf/
+    note: Cloudflare Learning Center.
+  - title: 'Cloudflare: how to prevent phishing'
+    url: https://www.cloudflare.com/learning/email-security/how-to-prevent-phishing/
+    note: Cloudflare Learning Center.
+  - title: 'Cloudflare: are email attachments safe?'
+    url: https://www.cloudflare.com/learning/email-security/email-attachments/
+    note: Cloudflare Learning Center.
+  - title: 'Cloudflare: how to stop spam emails'
+    url: https://www.cloudflare.com/learning/email-security/how-to-stop-spam-emails/
+    note: Cloudflare Learning Center.
+---
+
+## In one minute
+
+Email was built without any check of the sender. Anybody can write any name in the From line, as on the back of a postcard. Three records in DNS repair this together. **SPF** lists the servers that may send for a domain. **DKIM** puts a signature on each message. **DMARC** connects both to the From line that people see, and says what to do if nothing fits. None of the three is enough alone, and even a perfect pass proves only where a message came from. It does not prove that its author is honest.
+
+## Animation
+
+Follow a real message through the checks. Then send one with a false From line, and one that was forwarded. Click on the message to compare its two senders.
+
+<SceneFigure id="A22" />
+
+## How it works
+
+### The way of a message
+
+1. Your mail program hands the message to your provider's server, on port 465 or 587, after a login.
+2. That server asks DNS for the MX record of the receiver's domain. MX names the servers that accept mail.
+3. It connects to that server on port 25 and speaks SMTP. There is no login here, because the servers do not know each other.
+4. The receiving server checks the message, filters it and puts it into the mailbox.
+5. The receiver reads it with a mail program or in the browser.
+
+The checks of this lesson happen in step 4.
+
+### Two senders in one message
+
+| Question | Envelope sender | Header From |
+| --- | --- | --- |
+| Also called | MAIL FROM, Return-Path, bounce address | From, author |
+| Who reads it | Servers | People |
+| What for | Where to send an error message | "This is from me" |
+| Checked by | <Term id="spf">SPF</Term> | <Term id="dmarc">DMARC</Term> |
+
+Think of a letter. The envelope has a sender for the post office, and the letter inside has a letterhead. Nobody at the post office compares the two. Attackers live from exactly this gap.
+
+### SPF: who may send?
+
+One TXT record at the domain lists the permitted servers:
+
+```text
+example.com.  TXT  "v=spf1 ip4:192.0.2.25 include:_spf.mailer.example -all"
+```
+
+`-all` means: everybody else fails. `~all` says the same more softly. The receiver looks up the domain of the **envelope** and compares the address that connected.
+
+Two limits matter. SPF never looks at the From line. And it breaks when a message is forwarded, because then the forwarder's address connects.
+
+There is also a counting trap. Entries such as `include`, `a` and `mx` need DNS lookups, and **more than ten are an error**. The result is then `permerror`, and SPF is worthless for all your mail. A few newsletter and ticket services are enough to get there.
+
+### DKIM: a signature
+
+The sending server signs the body and chosen headers with a private key. The signature travels in the message:
+
+```text
+DKIM-Signature: v=1; a=rsa-sha256; d=example.com; s=s1;
+   h=from:to:subject:date; bh=...; b=...
+```
+
+`d` is the domain that vouches. `s` is the <Term id="dkim-selector">selector</Term>. It names the key, so that a domain can have several. Here the public key is in DNS under `s1._domainkey.example.com`.
+
+A <Term id="dkim">DKIM</Term> signature survives forwarding, because it is part of the message. It breaks if somebody changes the signed parts, as many mailing lists do. Use RSA keys of 2,048 bits.
+
+Alone, DKIM does not stop a false sender either. An attacker can sign perfectly well with their own domain.
+
+### DMARC: does it fit the From line?
+
+Now both come together. A message passes DMARC if **at least one** of these is true:
+
+- SPF passed, and its domain fits the domain in the From line.
+- DKIM passed, and its domain `d=` fits the domain in the From line.
+
+This "fits" is called <Term id="dmarc-alignment">alignment</Term>. In the normal, relaxed form, `mail.example.com` fits `example.com`. In the strict form, both must be equal.
+
+The policy stands in DNS under a fixed name:
+
+```text
+_dmarc.example.com.  TXT  "v=DMARC1; p=quarantine; rua=mailto:dmarc@example.com"
+```
+
+| Policy | Asks the receiver to |
+| --- | --- |
+| `p=none` | Do nothing, only report |
+| `p=quarantine` | Treat it as suspicious, usually the spam folder |
+| `p=reject` | Not accept it |
+
+`rua` is the address for the daily reports. They are the real treasure: they show every server in the world that sends with your name.
+
+<Note title="DMARC changed in May 2026, checked on 2026-12-23">
+RFC 9989 replaced RFC 7489. The tag `pct`, a percentage for a careful start, is gone. For testing there is now `t=y`, which asks receivers to act one level more mildly than `p` says. The new tag `np` sets the policy for subdomains that do not exist. Many guides on the web still show the old tags.
+</Note>
+
+### From none to reject
+
+The common mistake is to jump. If you publish `p=reject` today, the invoices of the forgotten accounting tool vanish tomorrow.
+
+1. **Publish `p=none` with `rua`** and collect reports for at least a month.
+2. **Name every sender** in the reports. There are always more than you think: shop, newsletter, payroll, printers.
+3. **Give each one DKIM** with your domain. Do not rely on SPF alone, because forwarding breaks it.
+4. **Switch off** those that nobody needs.
+5. **Move to `p=quarantine`** and watch for another month.
+6. **Then `p=reject`,** if it suits the domain.
+
+The standard makes a difference here. For a domain that only sends notifications, `reject` is right. For a domain where people write to mailing lists, it warns against `reject`, because their messages would get lost. And it asks receivers not to refuse a message for this reason alone.
+
+**Do not forget domains that send nothing.** Attackers like them. They need three records, and `example.com` itself shows how:
+
+```text
+example.com.         TXT  "v=spf1 -all"
+_dmarc.example.com.  TXT  "v=DMARC1;p=reject;sp=reject;adkim=s;aspf=s"
+example.com.         MX   0 .
+```
+
+The last one is a "null MX". It says that this domain does not accept mail at all.
+
+### What big mailboxes demand
+
+<Note title="Vendor rules, checked on 2026-12-23">
+**Gmail:** every sender needs SPF or DKIM, TLS, and a spam rate below 0.3%. Those who send more than 5,000 messages a day to Gmail need SPF **and** DKIM **and** DMARC (`p=none` is enough), and an unsubscribe link that works with one click. **Outlook.com:** also from 5,000 messages a day, SPF, DKIM and DMARC. Otherwise it answers `550 5.7.515 Access denied`.
+</Note>
+
+### Encryption on the way
+
+Between servers, SMTP begins without encryption and then switches with the command `STARTTLS`. This is optional, and an attacker in the middle can remove the offer. With <Term id="mta-sts">MTA-STS</Term>, a domain publishes: "deliver to me only with TLS and a valid certificate". This protects the way. It does not say anything about the sender, and the servers themselves can read everything.
+
+### Phishing, spam and attachments
+
+SPF, DKIM and DMARC stop one thing: the use of **your exact domain**. They do not stop:
+
+- a similar domain, with one letter changed or a word added, and with perfect records of its own,
+- a false display name: `"The Boss" <someone@mail.example>`,
+- a message from a real mailbox that was taken over.
+
+The last is the most dangerous. Every check passes, and the attacker answers inside a real conversation: "We have a new bank account." The best defence is a rule outside of email. **Changes of payment details are confirmed by phone, with a number that you already had.**
+
+Attachments deserve their own rules. The name says nothing about the content, so mail gateways look at the real type, block programs and scripts, open archives, and run unknown files in an isolated machine first. Archives with a password are popular with attackers because the scanner cannot look inside.
+
+## For software engineers
+
+**Send through a service or a dedicated server,** not straight from the app server. A new address without history lands in spam.
+
+**Use a subdomain for automatic mail,** such as `notify.example.com`. If a newsletter ruins its reputation, the letters of your colleagues still arrive.
+
+**Set up custom DKIM at every service.** Otherwise it signs with its own domain. That passes DKIM but is not aligned with your From line, so DMARC fails.
+
+**Handle bounces.** Stop writing to addresses that do not exist. Otherwise you look like a spammer.
+
+**Never put user input into headers unchecked.** A line break in a name field can add new headers or receivers. Use a library that builds messages, and do not join strings.
+
+**A "contact us" form must not write the visitor's address into From.** Your server would then forge a sender. Put your own address in From and the visitor's in `Reply-To`.
+
+## For security engineers
+
+<Rows
+  label="Attacks by email"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['False From with your exact domain', '`dmarc=fail` in the headers; unknown sources in the reports', 'SPF, DKIM and DMARC with quarantine or reject'],
+    ['Similar domain', 'A domain registered a few days ago; one letter different', 'A banner for external mail; watch new registrations; train on real examples'],
+    ['Phishing for a password', 'Login from a new device minutes after the click', 'Passkeys or security keys; an easy way to report mail; isolation for unknown links'],
+    ['Mailbox taken over', 'New forwarding rules; rules that delete answers; odd login places', 'Strong login; alarm on every new forwarding rule; no old protocols without MFA'],
+    ['Malicious attachment', 'Real type does not match the name; Office file that starts a program', 'Block types that nobody needs; no macros from the internet; test in a sandbox'],
+    ['Your DKIM key is stolen or weak', 'Valid signatures from unknown servers', '2,048 bits; a new key regularly; one key per service'],
+    ['Somebody else sends through a forgotten `include`', 'SPF passes for a service that you left years ago', 'Clean up SPF records; keep them short'],
+  ]}
+/>
+
+**Read a suspicious message from the bottom up.** Each server adds its `Received` line at the top. Only the lines of servers that you trust are reliable. Everything below them could be invented. Also trust an `Authentication-Results` line only if your own server wrote it.
+
+**Make reporting easy, and thank people.** One click for "this looks strange" gives you the first warning. If somebody is blamed for clicking, the next one keeps quiet, and that costs you hours.
+
+**When one person reports, think of the others.** Search for the same message in all mailboxes and remove it. Then look for who clicked.
+
+## Try it
+
+### Read the records of a domain
+
+These answers are real, from 2026-12-23. `example.com` sends no mail and says so.
+
+<Terminal
+  command={`dig +short TXT example.com
+dig +short TXT _dmarc.example.com
+dig +short MX example.com`}
+  output={`
+"v=spf1 -all"
+"_k2n1y4vw3qtb4skdx9e7dxt97qrmmq9"
+"v=DMARC1;p=reject;sp=reject;adkim=s;aspf=s"
+0 .
+`}
+/>
+
+Then ask for your own domain. An empty answer to the second question means that everybody may use your name and you will not hear about it. For DKIM you need the selector. Take it from `s=` in a message that you received: `dig +short TXT s1._domainkey.example.com`.
+
+### Read the verdict in a message
+
+Open a message in your mailbox and choose "Show original" (Gmail) or "View source". Look for the line that your provider added:
+
+```text
+Authentication-Results: mx.example.net;
+   spf=pass smtp.mailfrom=mailer.example;
+   dkim=pass header.d=mailer.example;
+   dmarc=fail header.from=example.com
+```
+
+An example, not a real message. Read the domains and not only the words. Both passes belong to `mailer.example`, but the reader sees `example.com`. This is the false From line of the animation.
+
+### A name is not a type
+
+A harmless test on your own machine: copy a program and call it an invoice.
+
+<Terminal
+  command={`cp /bin/ls invoice.pdf
+file invoice.pdf`}
+  output={`
+invoice.pdf: Mach-O universal binary with 3 architectures: [x86_64:Mach-O 64-bit executable x86_64] ...
+`}
+/>
+
+Run on macOS and shortened. On Linux it says `ELF 64-bit`. A real PDF would say `PDF document`. Mail filters make exactly this comparison. Delete the file afterwards with `rm invoice.pdf`.
+
+## When it breaks
+
+<Rows
+  label="Common email failures"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['Your messages land in spam', 'No DKIM, or it is not aligned; poor reputation', 'Send one to yourself at another provider and read `Authentication-Results`'],
+    ['`spf=permerror`', 'More than ten lookups, or two SPF records for one name', '`dig +short TXT example.com` must show one line with `v=spf1`; then count every `include`, `a` and `mx`'],
+    ['One service fails DMARC, although it passes DKIM', 'It signs with its own domain', '`header.d=` in the results shows the domain of the service'],
+    ['After `p=reject`, some letters do not arrive', 'Forwarding or a mailing list', 'Reports show `spf=fail` and `dkim=fail` from the address of the forwarder'],
+    ['`dkim=fail` with the reason “body hash did not verify”', 'Something changed the text after signing, for example a disclaimer at the gateway', 'Sign as the very last step; compare the message before and after'],
+    ['No mail arrives at all', 'MX record wrong or missing, or port 25 is closed', '`dig +short MX example.com`, then `nc -vz <server> 25` from outside'],
+    ['Your cloud server cannot send mail', 'The provider blocks outgoing port 25', '`nc -vz -w 5 <server> 25` times out, and port 587 works'],
+    ['`550 5.7.515` from Outlook.com', 'Many messages without full authentication', 'Check all three records for the exact domain in the From line'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="A message shows spf=pass and dkim=pass, and it is still a forgery of your domain. How can that be?">
+Both passed for another domain, the attacker's own. Neither looks at the From line. DMARC compares them with it, finds no match and fails.
+</Check>
+
+<Check q="Your domain relies on SPF alone and you set p=reject. A customer forwards their mail to a second mailbox. What happens to your messages?">
+The forwarder's address is not in your SPF record, so SPF fails. Without DKIM there is nothing else that could pass, so DMARC fails and the message may be refused. With an aligned DKIM signature it would have arrived.
+</Check>
+
+<Check q="Why should you start with p=none if it does not stop a single forgery?">
+Because it brings the reports. They show all systems that send with your name. Without this list you would block your own invoices.
+</Check>
+
+<Check q="The accounting department gets a mail from a real supplier: new bank details. SPF, DKIM and DMARC all pass. Is the message safe?">
+No. The supplier's mailbox may have been taken over, and then everything passes. Call the supplier, with a number that you already had and not the one in the message.
+</Check>
+
+<Check q="You own a second domain that never sends mail. Which records does it need?">
+SPF with `v=spf1 -all`, DMARC with `p=reject`, and a null MX (`0 .`) if it does not receive mail either. Without them, it is an attractive false sender.
+</Check>

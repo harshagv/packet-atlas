@@ -1,0 +1,362 @@
+---
+description: How pods get addresses and reach each other, how a Service picks a pod, how traffic comes in from outside, and how to say who may talk to whom.
+minutes: 24
+checked: 2026-12-23
+keywords: [kubernetes, k8s, pod, pause container, cni, flannel, calico, cilium, overlay, bgp, service, clusterip, nodeport, loadbalancer, externalname, headless, endpointslice, endpoints, kube-proxy, iptables, ipvs, nftables, ebpf, coredns, ndots, metallb, ingress, gateway api, httproute, networkpolicy, service mesh, istio, sidecar, ambient, mtls, readiness]
+reading:
+  - title: 'Kubernetes: Services, Load Balancing, and Networking'
+    url: https://kubernetes.io/docs/concepts/services-networking/
+    note: The official overview. The rules of the pod network are at the top.
+  - title: 'Kubernetes: Virtual IPs and Service Proxies'
+    url: https://kubernetes.io/docs/reference/networking/virtual-ips/
+    note: All kube-proxy modes in detail.
+  - title: 'Kubernetes: Debug Services'
+    url: https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/
+    note: The official way from the name to the pod. Print it.
+  - title: 'Kubernetes: Network Policies'
+    url: https://kubernetes.io/docs/concepts/services-networking/network-policies/
+    note: With ready examples for default deny.
+  - title: 'Gateway API'
+    url: https://gateway-api.sigs.k8s.io/
+    note: The successor of Ingress, with guides for the common cases.
+  - title: 'Kubernetes blog: removal of the IPVS mode'
+    url: https://kubernetes.io/blog/2026/11/16/ipvs-removal/
+    note: Why it goes, and how to move to nftables.
+  - title: 'Kubernetes blog: Ingress NGINX retirement'
+    url: https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/
+    note: What to do if your cluster still uses it.
+  - title: 'freeCodeCamp: Kubernetes networking tutorial for developers'
+    url: https://www.freecodecamp.org/news/kubernetes-networking-tutorial-for-developers
+    note: A long tutorial with many examples. It still uses Ingress NGINX and the older Endpoints.
+  - title: 'aiengineer.net: Kubernetes pod networking from scratch'
+    url: https://aiengineer.net/tech/kubernetes/kubernetes-pod-networking-from-scratch
+    note: Builds the pod network with plain Linux commands.
+---
+
+## In one minute
+
+In Kubernetes, every pod has its own address, and every pod can reach every other one directly. A network plugin makes this true, with a tunnel or with routes. But pods come and go, so nobody uses their addresses. You talk to a **Service**, a name with a fixed address. Rules on each node replace this address with that of a healthy pod. Traffic from outside comes in through a gateway that reads host and path. By default, everybody may talk to everybody. If you want it otherwise, you must say so with a policy.
+
+## Animation
+
+First the pods: in one pod, on one node, and across nodes.
+
+<SceneFigure id="A24" />
+
+Then the Service: how a name becomes a pod, and what happens when no pod is ready.
+
+<SceneFigure id="A25" />
+
+## How it works
+
+### The promise
+
+Kubernetes does not build the network itself. It only sets the rules:
+
+- Each <Term id="pod">pod</Term> gets its own IP address.
+- Pods reach each other without NAT, on whichever node they run.
+- Programs on a node reach the pods on that node.
+
+The containers of a pod share one [network namespace](/lessons/linux-networking/) and so also the address and the ports. Two containers in the same pod cannot both listen on 8080. The namespace belongs to a tiny extra container that does nothing but sleep, the <Term id="pause-container">pause container</Term>. If your app crashes and restarts, the address stays, because the pause container is still there.
+
+### Who keeps the promise: the CNI plugin
+
+When a pod starts, the node calls a plugin through a standard interface, the <Term id="cni">CNI</Term>. The plugin makes the virtual cable, gives the pod an address and makes sure that the other nodes find it. There are two basic ways across nodes:
+
+| Way | How | Good | Mind this |
+| --- | --- | --- | --- |
+| Overlay | Wraps each packet from node to node | Works on any network | 50 bytes less room with VXLAN; harder to read in a capture |
+| Routed | The network learns which node has which pods | Fast, nothing hidden | The network must cooperate: one subnet, BGP, or the plugin of your cloud |
+
+<Rows
+  label="Three common CNI plugins"
+  columns={['Plugin', 'Between nodes', 'Remarks']}
+  rows={[
+    ['Flannel', 'VXLAN on UDP 8472; or plain routes if all nodes share a subnet', 'Small and simple. Does not enforce policies by itself'],
+    ['Calico', 'Routes with BGP; or IP-in-IP or VXLAN, if you like only across subnets', 'Policies included, with extensions of its own'],
+    ['Cilium', 'VXLAN on UDP 8472 by default; or Geneve, or routes', 'Built on eBPF; can replace kube-proxy; policies up to layer 7'],
+  ]}
+/>
+
+From the documentation of the three projects, checked on 2026-12-23. In a managed cluster, the cloud often brings a plugin of its own that gives pods addresses from your cloud network.
+
+### Service: a fixed name for moving pods
+
+A <Term id="service">Service</Term> has a name, a fixed address and a **selector**, for example `app: web`. Kubernetes keeps a list of all pods that have this label and are ready. The list lives in objects called <Term id="endpointslice">EndpointSlice</Term>. The older Endpoints object does the same and is deprecated since version 1.33.
+
+Remember this chain. Most faults are one broken link in it:
+
+```text
+name  ->  Service address  ->  EndpointSlice  ->  pod : targetPort
+                                    ^
+                         selector, readiness
+```
+
+| Type | Reachable from | Use |
+| --- | --- | --- |
+| <Term id="clusterip">ClusterIP</Term> | Inside the cluster | The default, for everything internal |
+| <Term id="nodeport">NodePort</Term> | Every node, on one port from 30000 to 32767 | Building block for load balancers; tests |
+| LoadBalancer | Outside, on an address from the cloud or from MetalLB | Entry point, usually for a gateway |
+| ExternalName | (only DNS) | An alias: the name leads to a name outside |
+
+A **headless** Service (`clusterIP: None`) has no address of its own. DNS then returns the pods themselves. Databases use this, and clients that spread the load on their own, such as gRPC.
+
+### kube-proxy: where the address lives
+
+A ClusterIP belongs to no machine. It exists only as a rule on each node: "to 10.96.215.60, port 80? Then write the address of one of these pods over it." This is [DNAT](/lessons/nat/). The program <Term id="kube-proxy">kube-proxy</Term> watches the lists and keeps the rules up to date. It has several modes:
+
+<Rows
+  label="Ways to put Service rules into the kernel"
+  columns={['Mode', 'How it searches', 'State on 2026-12-23']}
+  rows={[
+    ['iptables', 'One rule after the other', 'The default. Slow with many thousands of Services'],
+    ['nftables', 'One lookup in a table', 'Stable since 1.33, recommended for new clusters, planned as the default'],
+    ['IPVS', 'A table in the kernel', 'Deprecated since 1.35, removal planned for 1.40. Move away'],
+    ['eBPF, without kube-proxy', 'Small programs in the kernel', 'Not a mode of kube-proxy, but a feature of plugins such as Cilium'],
+  ]}
+/>
+
+The choice falls **once for each connection**. Everything inside one connection goes to the same pod. For HTTP/2 and gRPC, which keep one connection open for a long time, this means that one pod gets everything. The cure is a proxy on layer 7 or a client that spreads the load itself.
+
+### DNS in the cluster
+
+<Term id="coredns">CoreDNS</Term> answers for all Services. The full name has a fixed form:
+
+```text
+web.atlas.svc.cluster.local
+ |    |
+ |    namespace
+ Service
+```
+
+Inside the same namespace `web` is enough, and from another one `web.atlas`. This works because of a search list in each pod. The list has a side effect. With the setting `ndots:5`, a name with fewer than five dots, such as `api.example.com`, is first tried with every ending of the list. One lookup becomes four or more. The [DNS lesson](/lessons/dns/) explains it. A dot at the end (`api.example.com.`) avoids it.
+
+### Traffic from outside
+
+You could give every Service its own load balancer, but each costs money and none of them understands HTTP. So you usually have **one** entry that reads host and path.
+
+For years, that was the **Ingress**. It still works and will not be removed, but it gets no new features. Its best-known implementation, the community project Ingress NGINX, was retired in March 2026 and receives no more security updates. If you still run it, plan the move now. (The NGINX company has a controller with a similar name. That is another product.)
+
+The successor is the <Term id="gateway-api">Gateway API</Term>. It divides the work among three objects:
+
+| Object | Says | Belongs to |
+| --- | --- | --- |
+| GatewayClass | Which product does the work | The provider of the platform |
+| Gateway | Address, ports, certificates | The platform team |
+| HTTPRoute | Host and path to Service | The app team |
+
+```text
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: { name: shop, namespace: shop }
+spec:
+  parentRefs: [{ name: public, namespace: infra }]
+  hostnames: [shop.example.com]
+  rules:
+    - matches: [{ path: { type: PathPrefix, value: /api } }]
+      backendRefs: [{ name: api, port: 80 }]
+    - backendRefs: [{ name: web, port: 80 }]
+```
+
+In your own data centre there is no cloud that hands out addresses. <Term id="metallb">MetalLB</Term> fills this gap. In its simple mode, one node answers ARP for the address and takes all the traffic, and if it fails, another takes over. In BGP mode, your router learns the address from several nodes and spreads the load.
+
+### NetworkPolicy: who may talk to whom
+
+Without a policy, everything is allowed. A <Term id="networkpolicy">NetworkPolicy</Term> selects pods and lists what is permitted. Four rules explain nearly every surprise:
+
+1. **As soon as one policy selects a pod, everything else is refused** in that direction.
+2. **Policies only allow.** There is no "deny". Several policies add up.
+3. **The CNI plugin must support them.** If it does not, the policy is accepted, stored and has no effect. No error tells you.
+4. **Traffic from the pod's own node is always allowed,** so that health checks work.
+
+If you limit what goes out, you must allow DNS too. Forgetting this is the most common mistake:
+
+```text
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-dns }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+```
+
+### Service mesh
+
+A <Term id="service-mesh">service mesh</Term> puts proxies between your services. They encrypt with [mutual TLS](/lessons/tls/), check **which service** is calling and not only from which address, repeat failed requests and measure everything. Your program does not notice.
+
+There are two designs. With a **sidecar**, each pod gets its own proxy. This gives clean separation and costs memory in every pod. In Istio's **ambient** mode, one proxy per node does encryption and identity, and a proxy for layer 7 is added only where you need it.
+
+A mesh is one more system that can fail. If you only want encryption between nodes, some CNI plugins offer that with WireGuard, and it is much simpler.
+
+## For software engineers
+
+**Write a proper readiness probe.** It alone decides whether a pod receives traffic. It should fail while the program is starting or shutting down. It should not fail because a shared database is slow, or all pods disappear from the list at the same moment.
+
+**Handle the end of a pod.** When a pod is stopped, it is taken off the list, and it also receives `SIGTERM`. Both happen at the same time, and the nodes need a moment to learn it. So keep answering for a few seconds, then finish open requests, then exit. Otherwise every release costs a few 502s. A `preStop` hook with a short `sleep` is the usual way.
+
+**`port` is not `targetPort`.** `port` is what clients of the Service use. `targetPort` is where your program listens. Mixing them up gives "connection refused" with healthy pods.
+
+**Listen on all interfaces.** A program that listens on `127.0.0.1` can only be reached from inside its pod.
+
+**Use names, never pod addresses.** Not in a config file, not in a cache that never expires.
+
+## For security engineers
+
+<Rows
+  label="Kubernetes networking from the security side"
+  columns={['Risk', 'Evidence', 'Controls']}
+  rows={[
+    ['A flat network: one hacked pod reaches everything', 'Connections between namespaces that have nothing in common', 'Default deny in each namespace, then allow what is needed'],
+    ['Policies exist but have no effect', 'A test pod still gets through', 'Use a plugin that enforces them, and test it regularly'],
+    ['A policy that is too wide', '`from: []` or an empty selector: it allows everybody', 'Review policies like code; test both the allowed and the refused way'],
+    ['An internal Service is published by accident', 'A Service of type LoadBalancer or NodePort that nobody ordered', 'Forbid these types by rule for most teams; watch for new public addresses'],
+    ['A pod reads the credentials of the node from the cloud', 'Requests to 169.254.169.254', 'Block this address for pods; give each workload its own identity'],
+    ['A pod with `hostNetwork: true`', 'Its address is the address of the node', 'Allow it only for system components. Policies often do not apply to it'],
+    ['Data leaves the cluster unnoticed', 'Connections to unknown addresses, unusual DNS questions', 'Limit outgoing traffic; send it through a known exit; log DNS'],
+  ]}
+/>
+
+**Start with default deny in one namespace.** First collect which connections exist, for example with the flow logs of the plugin. Write the policies, test them in a copy of the namespace, and only then go on to the next one.
+
+**A policy sees addresses and ports, not users.** For "service A may only read" you need a mesh or a check in the program. The two complete each other.
+
+**Labels are now security-relevant.** Whoever may change the labels of a pod can walk through a policy. Limit that right.
+
+## Try it
+
+You need Docker, `kind` and `kubectl`. The scripts are in the repository, in [labs/kind](https://github.com/harshagv/packet-atlas/tree/main/labs/kind). They start a cluster with three nodes on your machine, and `cleanup.sh` removes it. The first start downloads about 400 MB. The output is from 2026-12-23, with Kubernetes 1.37, and shortened.
+
+```text
+cd labs/kind
+./setup.sh
+export KUBECONFIG="$PWD/out/kubeconfig"
+```
+
+### Who is where?
+
+<Terminal
+  command={`kubectl -n atlas get pods -o wide
+docker exec packet-atlas-worker ip route`}
+  output={`
+NAME        READY   IP           NODE
+client      2/2     10.244.1.4   packet-atlas-worker
+web-6pg7f   1/1     10.244.2.2   packet-atlas-worker2
+web-8bx66   1/1     10.244.1.2   packet-atlas-worker
+
+10.244.1.2 dev veth51213b41 scope host
+10.244.1.4 dev vethb3dc6ecb scope host
+10.244.2.0/24 via 172.18.0.4 dev eth0
+`}
+/>
+
+The second part comes from inside node 1. Each pod on this node has its own cable. The pods of the other node are behind `172.18.0.4`. There is no tunnel here: `kind` uses plain routes.
+
+### From the name to the rule
+
+<Terminal
+  command={`kubectl -n atlas exec client -c shell -- cat /etc/resolv.conf
+kubectl -n atlas get service,endpointslices
+docker exec packet-atlas-worker nft list table ip kube-proxy | grep numgen`}
+  output={`
+search atlas.svc.cluster.local svc.cluster.local cluster.local
+nameserver 10.96.0.10
+options ndots:5
+
+service/web         NodePort   10.96.215.60   80:30080/TCP
+endpointslice/web   IPv4       8080           10.244.1.2,10.244.2.2
+
+dnat ip to numgen random mod 2 map { 0 : 10.244.1.2 . 8080, 1 : 10.244.2.2 . 8080 }
+`}
+/>
+
+This is the whole chain. Read the last line aloud: take a random number, 0 or 1, and rewrite the destination to the pod that belongs to it.
+
+### Break the selector
+
+<Terminal
+  command={`kubectl -n atlas patch service web -p '{"spec":{"selector":{"app":"wbe"}}}'
+kubectl -n atlas get endpointslices
+kubectl -n atlas exec client -c shell -- curl -sS --max-time 3 http://web/hostname`}
+  output={`
+service/web patched
+web    IPv4    <unset>    <unset>
+curl: (7) Failed to connect to web port 80 after 0 ms: Could not connect to server
+`}
+/>
+
+The name still resolves and the Service still exists. Only the list is empty. Remember the wording: **refused at once** and an empty EndpointSlice belong together. Run `./setup.sh` again to repair it.
+
+### Forget DNS in a policy
+
+`policy-egress.yaml` allows the client to reach `web` on port 8080 and nothing else.
+
+<Terminal
+  command={`kubectl apply -f policy-egress.yaml
+kubectl -n atlas exec client -c shell -- curl -sS --max-time 6 http://web/hostname`}
+  output={`
+networkpolicy.networking.k8s.io/client-egress created
+curl: (28) Resolving timed out after 6008 milliseconds
+`}
+/>
+
+`Resolving timed out` names the culprit: DNS. After `kubectl apply -f policy-dns.yaml`, the request works again. A connection that a policy refuses looks different: `Connection timed out`.
+
+## When it breaks
+
+"Service A cannot talk to service B." Follow the chain, one link after the other:
+
+1. **Does the name resolve?** `kubectl exec <A> -- nslookup <B>`
+2. **Does the Service have pods?** `kubectl get endpointslices -l kubernetes.io/service-name=<B>`
+3. **Does a pod answer directly?** `kubectl exec <A> -- curl -m 3 http://<pod address>:<targetPort>`
+4. **Does the Service answer?** `kubectl exec <A> -- curl -m 3 http://<B>:<port>`
+5. **Is a policy in the way?** `kubectl get networkpolicy -n <namespace>`
+
+If 3 works and 4 does not, the fault is in the Service. If 3 fails, it is in the pod, a policy or the pod network.
+
+<Rows
+  label="Common failures in cluster networks"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['Refused at once, name resolves', 'No ready pod: failed probe, or selector does not match', 'EndpointSlice is `<unset>`; compare the selector with `kubectl get pods --show-labels`'],
+    ['Refused at once, EndpointSlice is full', 'Wrong `targetPort`, or the program listens on 127.0.0.1', '`kubectl exec <pod> -- ss -tln`, or a request to the pod address'],
+    ['Timeout to the Service and to the pod', 'NetworkPolicy, or the network between nodes', 'Is there a policy? Does it work with a pod on the same node?'],
+    ['`Resolving timed out`', 'Outgoing policy without DNS, or CoreDNS is down', '`kubectl -n kube-system get pods -l k8s-app=kube-dns`'],
+    ['Only pods on different nodes cannot reach each other', 'Tunnel port blocked, or routes missing', '`tcpdump` on both nodes; UDP 8472 or 4789 in the security group'],
+    ['A few 502 or 503 during each release', 'Pods exit before the nodes have forgotten them', 'Compare the time of the errors with `kubectl get events`'],
+    ['One gRPC pod is busy, the others idle', 'One connection, so one choice', 'Count the connections: `ss -tn state established` in each pod'],
+    ['Slow or failing lookups of outside names', '`ndots:5` multiplies the questions', '`dig` with a dot at the end is fast'],
+    ['503 from outside, no log line in the app', 'The gateway finds no ready pod', '`kubectl describe httproute`; then the EndpointSlice'],
+    ['`EXTERNAL-IP` stays `<pending>`', 'Nobody hands out addresses', 'No cloud controller or MetalLB in the cluster'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="curl to a Service fails with “Could not connect” after 0 ms. Another Service gives a timeout. Which of the two smells like a policy, and what do you check for the other?">
+The timeout. Plugins usually drop refused packets in silence. An immediate refusal points to an empty EndpointSlice or a wrong target port, so look at the EndpointSlice first.
+</Check>
+
+<Check q="You apply a NetworkPolicy with default deny. A test pod can still reach everything. There was no error message. What is the likely reason?">
+The CNI plugin does not enforce policies. Kubernetes accepts and stores them anyway. Check the documentation of the plugin, and always test a policy with a connection that must fail.
+</Check>
+
+<Check q="Why can you not find 10.96.215.60 on any interface in the cluster?">
+It is a ClusterIP. It exists only in rules on each node, which rewrite the destination to the address of a pod before the packet is routed.
+</Check>
+
+<Check q="Your cluster uses kube-proxy in IPVS mode and Ingress NGINX. What do you put on the list for next year?">
+Both. IPVS is deprecated and will be removed in version 1.40, so move to nftables. Ingress NGINX has had no security updates since March 2026, so move to a Gateway API implementation or another maintained controller. The second is more urgent, because it faces the internet.
+</Check>
+
+<Check q="After every release, users see a handful of 502 errors for some seconds. All pods are healthy. What happens?">
+The old pods exit as soon as they get SIGTERM, but some nodes or the gateway still send them requests for a moment. Wait a few seconds before you stop, then finish the open requests.
+</Check>

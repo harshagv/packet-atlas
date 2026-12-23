@@ -1,0 +1,289 @@
+---
+description: What each kind of firewall can see, why rule order matters, how DROP and REJECT look from outside, and how to limit what goes in and out.
+minutes: 18
+checked: 2026-12-23
+keywords: [firewall, stateless, stateful, packet filter, iptables, nftables, netfilter, waf, ngfw, next generation firewall, security group, nacl, network acl, drop, reject, default deny, segmentation, microsegmentation, dmz, egress filtering, rule order, open port, filtered port]
+reading:
+  - title: 'NIST SP 800-41: Guidelines on Firewalls and Firewall Policy'
+    url: https://csrc.nist.gov/pubs/sp/800/41/r1/final
+    note: The kinds of firewall and how to plan rules. From 2009, and the basics have not changed.
+  - title: 'nftables wiki: a simple ruleset for a server'
+    url: https://wiki.nftables.org/wiki-nftables/index.php/Simple_ruleset_for_a_server
+    note: A small, complete example to compare with the one in this lesson.
+  - title: 'AWS: security groups'
+    url: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html
+    note: The stateful filter at each network interface.
+  - title: 'AWS: network ACLs'
+    url: https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html
+    note: The stateless filter at the border of a subnet, with numbered rules.
+  - title: 'OWASP: Core Rule Set'
+    url: https://coreruleset.org/
+    note: Open rules for web application firewalls. Its documentation explains how to tune them.
+  - title: 'RFC 4890: Filtering ICMPv6 Messages in Firewalls'
+    url: https://www.rfc-editor.org/rfc/rfc4890
+    note: Which ICMP messages you must not block, and why.
+  - title: 'Palo Alto Networks: layer 3 vs layer 7 firewall'
+    url: https://www.paloaltonetworks.com/cyberpedia/layer-3-vs-layer-7-firewall
+    note: The view of a vendor. Remember while reading that ports belong to layer 4.
+---
+
+## In one minute
+
+A firewall compares traffic with a list of rules and lets it pass or stops it. The simplest kind looks at each packet alone. A stateful firewall also remembers connections, so that answers may come back without a rule of their own. A web application firewall goes further, opens the encryption and reads the request. No kind replaces the others, because each one sees only some of the layers. The best rule set is short: allow what you can name, refuse the rest, in both directions.
+
+## Animation
+
+Send one request through three firewalls and look at what each of them can read. Then send an attack through the same open port. The second tab compares DROP and REJECT.
+
+<SceneFigure id="A18" />
+
+## How it works
+
+### What can it see?
+
+| Kind | Reads | Can decide | Cannot decide |
+| --- | --- | --- | --- |
+| <Term id="stateless-firewall">Stateless filter</Term> | Addresses, protocol, ports, TCP flags | Who may reach which port | Whether a packet belongs to a real connection |
+| <Term id="stateful-firewall">Stateful firewall</Term> | The same, and its own table of connections | Whether a packet is an answer that somebody inside asked for | What is inside an allowed connection |
+| <Term id="ngfw">Next-generation firewall</Term> (NGFW) | Also the application, sometimes the user | "Allow video calls, block file sharing", even on the same port | Details in encrypted traffic, unless it decrypts |
+| <Term id="waf">Web application firewall</Term> (WAF) | Complete HTTP requests | Whether this parameter looks like an attack | Anything that is not HTTP |
+
+You will often read that a "layer 3 firewall" filters ports. Ports belong to layer 4. Nearly every simple firewall reads both layers, so "L3/L4 firewall" is the better name.
+
+The names NGFW and WAF sound alike, and the devices stand in different places. An NGFW stands at the border of a **network** and looks at all traffic of many users. A WAF stands in front of one **web application** and knows only HTTP. If you protect an office, you want the first. If you protect a shop, you want the second.
+
+### Stateful: the table does the work
+
+When a connection begins, a stateful firewall checks the rules once and writes a line into its table. Everything that belongs to this connection then passes because of the line. This is the same <Term id="conntrack">connection tracking</Term> that NAT uses, and the table can fill up in the same way. See [NAT and egress](/lessons/nat/).
+
+The most important rule of every stateful firewall is therefore "allow what is established". It stands at the top and fits nearly all packets.
+
+A stateless filter has no such line. The answer from your web server goes from port 443 to some high port of the client, and it needs a rule that says so. This is the classic mistake with stateless filters: the request arrives, the answer is thrown away, and the client sees a timeout.
+
+### Rules are read from top to bottom
+
+In most firewalls, the **first rule that fits decides**. The rest is not read. So these two lists behave differently:
+
+```text
+1  drop    port 80                    1  accept  port 80 from 10.0.0.0/24
+2  accept  port 80 from 10.0.0.0/24   2  drop    port 80
+```
+
+On the left, rule 2 never gets a packet. A rule that can never fit is called shadowed, and in a list of 400 rules nobody sees it.
+
+At the end stands the **default**, for everything that fits no rule. It should be "refuse". This is <Term id="default-deny">default deny</Term>. With a default of "accept", you would have to think of every danger in advance.
+
+Not every system works from top to bottom. An AWS security group has no order and no deny rules: if any rule allows a packet, it is allowed. A Kubernetes NetworkPolicy works the same way. Know which kind you have before you add a rule "at the top".
+
+### DROP or REJECT
+
+| Question | DROP | REJECT |
+| --- | --- | --- |
+| What the client gets | Nothing | An ICMP message or a TCP reset |
+| What a program reports | `Connection timed out`, after seconds or minutes | `Could not connect`, at once |
+| What a port scan calls it | filtered | closed |
+| Good for | The internet side | Your own networks |
+
+DROP does not hide a server. For an address without a host, the last router usually answers "unreachable". For yours there is silence, and silence says that something is there. What DROP does is slow down a scanner. It slows down your own colleagues as well, because they wait for a timeout and learn nothing. Inside, prefer REJECT.
+
+### On Linux: nftables, and iptables on top of it
+
+The kernel part is called <Term id="netfilter">netfilter</Term>. It has fixed places where packets can be checked. For filtering, three matter:
+
+- `input`: packets for this machine.
+- `forward`: packets that this machine passes on for others, such as containers.
+- `output`: packets from this machine.
+
+You write the rules with `nft`. The older command `iptables` still exists. On current distributions it is usually a translator: `iptables -V` says `(nf_tables)`, and its rules appear in `nft list ruleset`. Use one of the two for your own rules, and do not mix them.
+
+A complete, small rule set for a web server:
+
+```text
+table inet filter {
+  chain input {
+    type filter hook input priority filter; policy drop;
+
+    ct state established,related accept
+    ct state invalid drop
+    iifname "lo" accept
+    ip protocol icmp accept
+    meta l4proto ipv6-icmp accept
+    tcp dport { 80, 443 } counter accept
+    ip saddr 10.0.0.0/24 tcp dport 22 counter accept
+  }
+}
+```
+
+`policy drop` is the default deny. `inet` means that the rules count for IPv4 and IPv6 at the same time. This is worth a lot: forgotten IPv6 rules are a common hole. ICMP is allowed on purpose, because without it large packets can vanish. The [lesson on VPN](/lessons/vpn-wan/) shows how.
+
+<Note title="Docker and firewalls, checked on 2026-12-23">
+A port that you publish with `docker run -p 8080:80` does not pass through `input`. Docker redirects it earlier, so it goes through `forward`. Rules in `input`, and tools such as `ufw` that write them, do not stop it. If only this machine needs the port, publish it as `127.0.0.1:8080:80`.
+</Note>
+
+### In a cloud: two filters
+
+<Rows
+  label="AWS security groups and network ACLs"
+  columns={['Question', 'Security group', 'Network ACL']}
+  rows={[
+    ['Where', 'At each network interface', 'At the border of the subnet'],
+    ['Memory', 'Stateful: answers are allowed', 'Stateless: answers need a rule'],
+    ['Rules', 'Allow only. All are checked together', 'Allow and deny. Lowest number first, the first that fits decides'],
+    ['Can name', 'Addresses, and other security groups', 'Addresses only'],
+    ['Use it for', 'Nearly everything', 'A few coarse rules for a whole subnet, such as blocking a range'],
+  ]}
+/>
+
+These are the names and rules of AWS, checked on 2026-12-23. In Azure, a network security group is stateful and has numbered allow and deny rules, so it is a mixture of both.
+
+The best feature is easy to miss. A security group can name **another group** as the source: "the database accepts port 5432 from the group `app`". New app servers are included automatically, and nobody has to know addresses.
+
+### Segmentation: walls inside the house
+
+A firewall at the edge protects nothing once somebody is inside. <Term id="segmentation">Segmentation</Term> cuts the network into parts and puts rules between them. The classic form has three: a public part for load balancers, a private part for apps, and a part for data, where each accepts connections only from the one before.
+
+Going down to single machines or services is called <Term id="microsegmentation">microsegmentation</Term>. Security groups and NetworkPolicies do this.
+
+The aim is to stop <Term id="lateral-movement">lateral movement</Term>. An attacker who takes over the web server should not be able to reach the backup server from there.
+
+### The other direction: egress
+
+Most rule sets are strict about what comes in and allow everything out. But nearly every attack needs the way out: to download tools, to receive commands, and to send away data. <Term id="egress-filtering">Egress filtering</Term> allows only what a server really needs. For a payment service this may be one database, one partner and DNS. Then a break-in is much less useful, and every refused attempt is an alarm.
+
+Since many services share changing addresses, rules by address go stale quickly. A forward proxy that allows names is easier to maintain. DNS itself needs attention too: if a server may ask any resolver on the internet, data can leave inside the questions.
+
+## For software engineers
+
+**Timeout or refused?** This one difference tells you where to look. "Refused" within milliseconds: something answered, so the route is fine. Check whether the program is running and on which port. "Timed out": the packet or the answer disappeared. Look at firewalls, security groups and routes.
+
+**Keep rules next to the code.** Put them into Terraform or a similar tool and review them like code. Rules that were clicked together have no history, and nobody dares to delete them.
+
+**Listen only where you must.** A program bound to `127.0.0.1` needs no firewall rule. Check with `ss -tlnp`. If it says `0.0.0.0` or `*`, it is waiting on every interface.
+
+**Ask for less.** "Open everything between these two subnets" is quick today and stays for years. Write down source, destination, port and reason. It takes two minutes.
+
+**A WAF will block you some day.** A user whose text contains `select * from` gets a 403. Your log shows nothing, because the request never arrived. Know where the log of the WAF is, and test releases behind it.
+
+## For security engineers
+
+<Rows
+  label="Firewalls from the security side"
+  columns={['Weakness', 'Evidence', 'Controls']}
+  rows={[
+    ['A service is open to the world by accident', 'A rule with source `0.0.0.0/0` or `::/0` on ports such as 22, 3389, 5432', 'Automatic checks before a rule goes live; scan your own addresses from outside'],
+    ['An attack inside an allowed connection', 'WAF or app log with strange parameters', 'Safe code first; a WAF as a second net; keep it out of “detect only” mode'],
+    ['The WAF is walked around by talking to the server directly', 'Requests in the app log that the WAF never saw', 'Accept connections from the WAF only; client certificate between the two'],
+    ['Malicious software calls home', 'Refused or unusual outgoing connections', 'Egress rules; a proxy with a list of names; an alarm on refused traffic'],
+    ['The table is filled with half-open connections', '`nf_conntrack: table full` in the kernel log', 'Limits per source; SYN cookies'],
+    ['Nobody knows what 300 old rules are for', 'Rules whose counter has been zero for months', 'Owner, reason and end date for each rule; a regular clean-up'],
+    ['The rules cover IPv4 only', 'The service answers on its IPv6 address', '`inet` tables; test both versions'],
+  ]}
+/>
+
+**Log what you refuse, and look at what you allow.** Refused traffic from the internet is noise. Refused traffic **from your own servers** is one of the best signals there is, because a server that suddenly tries new destinations has either a new version or a visitor.
+
+**A full table is an attack too.** The [lesson on DDoS](/lessons/ddos/) shows how, and what helps.
+
+**Decrypting everything has a price.** An NGFW can open TLS if all laptops trust its certificate authority. It then sees the passwords of all employees and becomes the most valuable target in the building. It also breaks programs that pin certificates. Decide which traffic really needs it, and leave out banks and health.
+
+**A WAF buys time.** When a hole becomes known in the evening, a WAF rule can stop the common form of the attack the same night. The repair is still the update.
+
+## Try it
+
+The output comes from a private test network, run on 2026-12-23 and shortened. The commands that change rules need root. Try them on a virtual machine, not on a server that you reach by SSH. One wrong rule and you are outside.
+
+### See all three answers
+
+Port 80 is open, port 8082 is rejected, port 81 is dropped.
+
+<Terminal
+  command={`for p in 80 8082 81; do curl -sS -m 3 -o /dev/null -w '%{http_code}\\n' http://203.0.113.10:$p/; done`}
+  output={`
+200
+curl: (7) Failed to connect to 203.0.113.10 port 8082 after 0 ms: Could not connect to server
+curl: (28) Connection timed out after 3003 milliseconds
+`}
+/>
+
+`(7)` after 0 ms is an answer: no. `(28)` after 3 seconds is no answer. curl gave up because of `-m 3`.
+
+### Watch the refusal
+
+<Terminal
+  command="tcpdump -nn 'icmp or tcp port 8082'"
+  output={`
+IP 203.0.113.5.33874 > 203.0.113.10.8082: Flags [S], seq 42791564
+IP 203.0.113.10 > 203.0.113.5: ICMP 203.0.113.10 tcp port 8082 unreachable
+`}
+/>
+
+One SYN, one ICMP message. For a dropped port, you would see the SYN, the same SYN again a second later, and nothing else.
+
+### Put a rule in the wrong place
+
+`insert` puts a rule at the top of the list, and `add` at the end. Here somebody inserted a drop.
+
+<Terminal
+  command="nft list chain inet filter input"
+  output={`
+chain input {
+    type filter hook input priority filter; policy drop;
+    tcp dport 80 counter packets 2 bytes 120 drop
+    ct state established,related counter packets 5 bytes 336 accept
+    tcp dport { 80, 443 } counter packets 1 bytes 60 accept
+}
+`}
+/>
+
+The accept for port 80 is still there and looks right. But its counter stands still, while the one of the drop grows. **Read the counters before you read the rules.** The rule whose number goes up is the one that decides.
+
+### Test a file before you load it
+
+<Terminal
+  command="nft -c -f /etc/nftables.conf && echo 'syntax ok'"
+  output={`
+syntax ok
+`}
+/>
+
+`-c` checks and changes nothing. Before you load new rules on a remote machine, plan the way back: `systemd-run --on-active=5min nft flush ruleset` removes all rules after five minutes. If you can still log in, stop that timer.
+
+## When it breaks
+
+<Rows
+  label="Common firewall failures"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['Timeout, and the server sees no SYN', 'A filter in front of the server: security group, network ACL, company firewall', '`tcpdump -nn port 443` on the server shows nothing'],
+    ['Timeout, and the server sees SYNs but does not answer', 'The firewall on the server itself', '`nft list ruleset`, and look at which counter grows'],
+    ['Refused within milliseconds', 'Nothing listens on this port, or a reject rule', '`ss -tlnp` on the server'],
+    ['The request arrives, the answer leaves, the client gets a timeout', 'A stateless filter without a rule for the high ports', 'Flow logs: the way in is accepted, the way out is rejected'],
+    ['A new allow rule has no effect', 'An earlier rule fits first', 'The counter of the new rule stays at 0'],
+    ['Small requests work, large ones hang', 'ICMP is blocked, and a tunnel is in the way', '`ping -M do -s 1472` to the server, then smaller'],
+    ['Works over IPv4, fails over IPv6', 'Rules exist for one version only', '`curl -4` and `curl -6`'],
+    ['Connections that were quiet for a while die', 'The entry in the table expired', '`ss -tno` shows no keepalive timer'],
+    ['403, and the app has no log line', 'The WAF refused it', 'The log of the WAF, with the time of the request'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="A stateless filter allows port 443 in both directions. Visitors still get timeouts. What is missing?">
+The answers go from port 443 to a high port of the visitor. A rule for destination port 443 does not fit them. The filter needs a second rule that allows outgoing packets to the high ports, such as 1024 to 65535.
+</Check>
+
+<Check q="curl reports “Could not connect” after 0 ms. A colleague says: the firewall is dropping it. Can that be right?">
+No. DROP produces silence and then a timeout. An answer after 0 ms is a refusal: nothing listens on the port, or a rule rejects.
+</Check>
+
+<Check q="A company buys a WAF, and the shop is hacked through a SQL injection anyway. The WAF log shows nothing. How is this possible?">
+Probably the attacker did not go through the WAF. If the server also answers on its own address, everybody who finds that address can walk around. The server must accept connections from the WAF only.
+</Check>
+
+<Check q="Why should a database server not be allowed to open connections to the internet, although it only ever answers questions?">
+Exactly because it never needs to. If it does so one day, something is wrong. The rule stops the download of tools and the copying of data, and the refused attempt is a very clear alarm.
+</Check>
+
+<Check q="You add “accept port 5432 from 10.0.1.0/24” to an nftables chain, and nothing changes. What do you look at first?">
+The order and the counters. If the counter of the new rule stays at 0, an earlier rule already decided. If all counters stay at 0, the packets do not reach this machine at all.
+</Check>

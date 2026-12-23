@@ -1,0 +1,280 @@
+---
+description: How floods of traffic, connections or requests take a service down, which defence fits which attack, and what to prepare before the first one.
+minutes: 16
+checked: 2026-12-23
+keywords: [ddos, dos, denial of service, botnet, volumetric, amplification, reflection, syn flood, http flood, rapid reset, slowloris, rate limiting, token bucket, scrubbing, anycast, black hole, rtbh, flowspec, bcp 38, spoofing, waf, cdn]
+reading:
+  - title: 'RFC 4732: Internet Denial-of-Service Considerations'
+    url: https://www.rfc-editor.org/rfc/rfc4732
+    note: How each part of a system can run out, and how to design against it.
+  - title: 'RFC 4987: TCP SYN Flooding Attacks and Common Mitigations'
+    url: https://www.rfc-editor.org/rfc/rfc4987
+    note: SYN cookies and their relatives, with their costs.
+  - title: 'CISA: UDP-Based Amplification Attacks'
+    url: https://www.cisa.gov/news-events/alerts/2014/01/17/udp-based-amplification-attacks
+    note: The table of protocols and factors that this lesson uses.
+  - title: 'BCP 38 (RFC 2827): Network Ingress Filtering'
+    url: https://www.rfc-editor.org/rfc/rfc2827
+    note: How providers can stop false sender addresses at the source.
+  - title: 'CISA, FBI and MS-ISAC: Understanding and Responding to DDoS Attacks'
+    url: https://www.cisa.gov/resources-tools/resources/understanding-and-responding-distributed-denial-service-attacks
+    note: A plan for before, during and after an attack.
+  - title: 'Google Cloud: how the HTTP/2 Rapid Reset attack works'
+    url: https://cloud.google.com/blog/products/identity-security/how-it-works-the-novel-http2-rapid-reset-ddos-attack
+    note: A clear look at one attack on layer 7.
+  - title: 'nginx: limiting the request rate'
+    url: https://nginx.org/en/docs/http/ngx_http_limit_req_module.html
+    note: The directives used in “Try it”.
+  - title: 'Cloudflare: application layer DDoS attacks'
+    url: https://www.cloudflare.com/learning/ddos/application-layer-ddos-attack/
+    note: Cloudflare Learning Center.
+---
+
+## In one minute
+
+A denial-of-service attack does not break in. It uses something up, until nothing is left for real users. If it comes from many machines at once, it is distributed: a DDoS. There are three things to use up: the bandwidth of your link, the memory for connections, and the workers of your application. Each needs its own defence in its own place. The most important question during an attack is therefore: **which of the three is full?**
+
+## Animation
+
+Three gauges show what a service can run out of. Start an attack, then switch on one defence after another. You will see that the wrong one changes nothing. All numbers are invented.
+
+<SceneFigure id="A19" />
+
+## How it works
+
+### Three kinds of attack
+
+| Kind | Fills | Measured in | Example | Looks like |
+| --- | --- | --- | --- | --- |
+| <Term id="volumetric">Volumetric</Term> | Your internet link | Bits per second | UDP reflection | The link is at 100%, servers are idle |
+| Protocol | Tables in servers, firewalls, load balancers | Packets per second | <Term id="syn-flood">SYN flood</Term> | Little traffic, no new connections |
+| Application | Workers, database, money | Requests per second | HTTP flood | Normal traffic, the app is slow or dead |
+
+Imagine a shop. A volumetric attack blocks the street with trucks. A protocol attack fills all the queue tickets and nobody steps up to the counter. An application attack sends in people who ask the staff for the most complicated product, for hours, and buy nothing.
+
+### Where the machines come from
+
+Attackers rarely use their own computers. They use a <Term id="botnet">botnet</Term>: thousands of hijacked cameras, routers and servers. Many attacks are simply bought. That is why even small sites are hit. It takes no skill.
+
+### Reflection and amplification
+
+UDP has no handshake, so a server cannot check whether the sender address is true. Attackers use this in two steps:
+
+1. They send a small question to an open server, with **your** address as the sender. The server answers to you. This is <Term id="reflection">reflection</Term>. It hides the attacker.
+2. They choose a question with a very large answer. This is <Term id="amplification">amplification</Term>. It multiplies the attack.
+
+| Protocol | One byte in, bytes out |
+| --- | --- |
+| DNS | 28 to 54 |
+| SSDP | 30.8 |
+| CLDAP | 56 to 70 |
+| NTP (`monlist`) | 556.9 |
+| Memcached | 10,000 to 51,000 |
+
+These are the factors that CISA lists, checked on 2026-12-23. With a factor of 50, a link of 1 Gbit/s becomes an attack of 50 Gbit/s.
+
+So there are two sides to this. You can be the target, or your forgotten server can be the amplifier. In the second case your own link fills up with answers to strangers.
+
+Protocols that came later learned from this. QUIC may send at most three times as much as it has received, until the address of the client is confirmed. See [UDP and QUIC](/lessons/udp-quic/).
+
+### Which defence stands where?
+
+A filter only helps **before** the narrow place. If your link is full, no box behind that link can save you. The packets were lost before they arrived.
+
+<Rows
+  label="Defences and what they are good for"
+  columns={['Defence', 'What it does', 'Helps against']}
+  rows={[
+    ['More capacity, autoscaling', 'Makes the narrow place wider', 'Small attacks and busy days. Attackers often have more than you, and you pay the bill'],
+    ['Anycast and a CDN', 'The same address is announced in many cities. Each takes only its share', 'Volumetric attacks; requests that can be answered from a cache'],
+    ['Scrubbing', 'Your traffic goes through a large network that removes the attack and sends you the rest', 'Volumetric and protocol attacks'],
+    ['Filtering at your provider', 'Drops by address, protocol and port before your link', 'Simple floods, for example all UDP from port 11211'],
+    ['SYN cookies', 'The server remembers nothing until the client has answered', 'SYN floods on that server'],
+    ['Rate limit', 'Each client gets a budget', 'Floods from few addresses, and expensive pages'],
+    ['WAF and challenges', 'Looks at requests and tests whether a real browser sends them', 'Application attacks'],
+  ]}
+/>
+
+<Term id="scrubbing">Scrubbing</Term> comes in two forms. "Always on" adds a detour all the time and reacts at once. "On demand" has no detour, and it needs minutes to switch over, during which you are offline.
+
+### The emergency exit: black hole
+
+If an attack on one address threatens the whole network, a provider can throw away **all** traffic to that address, at its border. The attack is over for everybody else. For the target, the attacker has won. This is called <Term id="black-hole">remotely triggered black hole routing</Term>, described in RFC 5635.
+
+A finer tool is BGP Flowspec (RFC 8955). With it, networks pass on filter rules such as "drop UDP from port 123 to this address". Ask your provider which of the two they offer before you need it.
+
+### SYN cookies in two sentences
+
+Normally a server stores something for each first packet and waits. With <Term id="syn-cookies">SYN cookies</Term> it calculates its sequence number from the addresses, a secret and the time, and stores nothing until the client sends the number back. Linux has them switched on, but uses them only when the queue overflows. The [TCP lesson](/lessons/tcp/) has the details.
+
+### Attacks on the application
+
+The attacker completes the handshake, speaks correct TLS and asks for real pages. On the network, everything looks fine. The art is to find requests that are cheap to send and expensive to answer: a search, a login (hashing a password is slow on purpose), a PDF export.
+
+Two special cases are worth knowing:
+
+- **Slow attacks.** Thousands of connections each send one byte every few seconds. Each keeps a worker busy. Time limits for the whole request help, and so does a proxy in front that collects the request first.
+- **Rapid Reset.** HTTP/2 allows many requests in one connection, and allows the client to cancel them. In 2023, attackers opened and cancelled without pause, and servers did the work anyway. Google saw 398 million requests per second. The number is CVE-2023-44487, and the cure is an updated server.
+
+### How a rate limit counts
+
+The usual picture is a bucket of tokens. It holds, for example, 10 and gets 5 new ones each second. Every request takes one. If the bucket is empty, the request is refused with `429 Too Many Requests`. So a short burst is allowed and a steady flood is not.
+
+The hard question is **whose** bucket. By address hits everybody behind a shared NAT. By user or API key is fairer, but works only after the login. Good systems use several: a generous limit per address, a stricter one per account, and a very strict one for the login page.
+
+## For software engineers
+
+**Find your most expensive request.** Measure how many of them one server can answer in a second. If the answer is 20, one laptop can take you offline. Cache it, simplify it, put it behind a login or into a queue.
+
+**Set limits everywhere.** Size of a request, time for a request, number of results, depth of a GraphQL query, number of connections per client. Every "unlimited" is an invitation.
+
+**Refuse early and cheaply.** Check the rate limit before you open a database connection. A 429 should cost almost nothing.
+
+**Fail in parts.** If the search is overloaded, switch off the search and keep the checkout running. Decide in advance what can go.
+
+**Your own clients can do it too.** An app that retries at once, without a pause and without an end, turns a short fault into a flood. Wait longer after each failure and add some randomness.
+
+**Send `Retry-After` with a 429,** and respect it when you are the client.
+
+## For security engineers
+
+<Rows
+  label="DDoS from the security side"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['UDP reflection', 'Link at its limit; large packets from ports such as 53, 123, 389, 11211 that nobody asked for', 'Scrubbing or provider filter; drop UDP that you do not use, before your link'],
+    ['SYN flood', 'Many connections in SYN-RECV; `TcpExtSyncookiesSent` grows', 'SYN cookies; load balancer or CDN that completes the handshake first'],
+    ['Table of a firewall is full', '`table full, dropping packet` in its log', 'Larger table, shorter time limits, no tracking for public web traffic'],
+    ['HTTP flood', 'One path or one kind of client far above normal', 'CDN cache, rate limits, challenge, WAF rule for the pattern'],
+    ['Direct attack on your origin server', 'Traffic to the server’s own address, not through the CDN', 'Keep the address secret, accept only the CDN, change the address after moving behind a CDN'],
+    ['Your DNS provider is attacked', 'Names stop resolving, although your servers are fine', 'Two DNS providers; long enough TTL for records that seldom change'],
+    ['Your own server is used as an amplifier', 'Much outgoing UDP to addresses that you do not know', 'Close open resolvers, NTP and Memcached to the internet'],
+  ]}
+/>
+
+**Write the plan on a quiet day.** Phone numbers of the provider and the scrubbing service, the contract number, who may decide, how to switch over, what to tell customers. Then practise it. During an attack, your chat and your status page may be down too, so keep a copy elsewhere.
+
+**Know your normal.** Record bits, packets, new connections and requests per second, by day of the week. Without a baseline you cannot tell an attack from a successful advertisement.
+
+**Look behind the noise.** Sometimes a flood is meant to keep the team busy while something quieter happens. Keep one person on the other alarms.
+
+**Do your part for others.** If you run a network, do not let packets out whose sender address is not yours. This is BCP 38, and RFC 3704 (BCP 84) explains how to do it for networks with several providers. If everybody did it, reflection would not work.
+
+**Test only with permission.** A load test against your own service needs the agreement of your cloud provider, and many of them have rules for it. Never use a "stresser" website. Those are attack services.
+
+## Try it
+
+Everything here runs on your own machine. The output comes from a test container, run on 2026-12-23 and shortened.
+
+### Build a rate limit and watch it work
+
+You need Linux with nginx. Make a page with `mkdir -p /tmp/site && echo hello > /tmp/site/index.html`, and save this as `rate.conf`:
+
+```text
+pid /tmp/rate.pid;
+error_log /tmp/rate.log;
+events {}
+http {
+  limit_req_zone $binary_remote_addr zone=perclient:10m rate=5r/s;
+  server {
+    listen 127.0.0.1:8080;
+    location / {
+      limit_req zone=perclient burst=5 nodelay;
+      limit_req_status 429;
+      root /tmp/site;
+    }
+  }
+}
+```
+
+Start it with `sudo nginx -c "$PWD/rate.conf"` and send 20 requests, one directly after the other:
+
+<Terminal
+  command={`for i in $(seq 20); do
+    curl -s -o /dev/null -w '%{http_code}\\n' http://127.0.0.1:8080/
+done | sort | uniq -c`}
+  output={`
+      6 200
+     14 429
+`}
+/>
+
+One request is within the rate, five more are allowed as a burst, and the other fourteen came too fast. Without `limit_req_status`, nginx would answer 503, and nobody could tell a limit from a broken server.
+
+`/tmp/rate.log` names the client:
+
+```text
+limiting requests, excess: 5.730 by zone "perclient", client: 127.0.0.1
+```
+
+Wait two seconds and try again. The bucket is full once more. Stop the server with `sudo nginx -c "$PWD/rate.conf" -s stop`.
+
+### Look at your connection table
+
+On a Linux server that you run:
+
+<Terminal
+  command={`ss -Htan state syn-recv | wc -l
+nstat -az TcpExtSyncookiesSent TcpExtListenDrops
+sysctl net.ipv4.tcp_syncookies`}
+  output={`
+0
+TcpExtSyncookiesSent            0                  0.0
+TcpExtListenDrops               0                  0.0
+net.ipv4.tcp_syncookies = 1
+`}
+/>
+
+This is what calm looks like. The first number counts connections that have begun and are not open yet. Write down your usual values. During a SYN flood, the first goes into the thousands and the second grows.
+
+### Which page is asked for most?
+
+<Terminal
+  command={`awk '{print $7}' access.log | sort | uniq -c | sort -rn | head -3`}
+  output={`
+   2041 /search
+    377 /
+    112 /login
+`}
+/>
+
+The numbers are an example. With the usual log format, field 7 is the path and field 1 is the address of the client. The same line with `$1` shows who asks most.
+
+## When it breaks
+
+<Rows
+  label="DDoS or not? How to find out"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['Everything is slow, the link is at 100%, the servers are bored', 'Volumetric attack, or a backup at the wrong time', '`tcpdump -nni eth0 -c 200` and see which ports and senders dominate'],
+    ['Existing connections work, new ones do not', 'A full table: SYN queue, firewall, NAT', '`ss -Htan state syn-recv | wc -l`; `sysctl net.netfilter.nf_conntrack_count`'],
+    ['The app is at 100% CPU, the traffic looks normal', 'Application attack, or a slow new release', 'Group the access log by path; compare with the time of the last deployment'],
+    ['Honest users get 429', 'A limit per address, and they share a NAT', 'Look up the address in the log: many different accounts behind it?'],
+    ['A rate limit blocks everybody at once', 'It counts the address of the load balancer', 'The limited address in the log is one of your own'],
+    ['The CDN shows no attack, and the server is flooded', 'Attackers know the server’s own address', 'Compare client addresses in the server log with the ranges of the CDN'],
+    ['The site is down for everybody, and the provider says that all is well', 'Your address was sent into a black hole', 'Ask the provider about active null routes; `mtr` from outside ends in their network'],
+    ['A flood of requests from your own app users', 'An endless retry without a pause', 'The user agent is your own app; the start fits a short fault'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="Your link has 10 Gbit/s and an attack brings 60. A vendor offers a very fast firewall for your data centre. Will it help?">
+No. The packets are lost before they reach the building. The filter has to stand in front of the narrow place: at the provider, a scrubbing service or a CDN.
+</Check>
+
+<Check q="Why do attackers like UDP services such as open DNS resolvers, and why is TCP less useful for this trick?">
+UDP answers the first packet, so the sender address can be false, and the answer can be much larger than the question. With TCP, data flows only after a handshake, and that needs an answer from the real owner of the address.
+</Check>
+
+<Check q="A SYN flood stops as soon as SYN cookies are used, but an HTTP flood does not. Why?">
+SYN cookies save the server from remembering clients that never come back. In an HTTP flood, the clients do come back. They finish the handshake and send valid requests. The work happens in the application.
+</Check>
+
+<Check q="You put a rate limit of 100 requests per minute and address on your API. The next day a university complains. What happened?">
+Hundreds of students share one public address through NAT, and so they share one budget. Limit by account or API key where you can, and keep the limit per address generous.
+</Check>
+
+<Check q="How can your own mobile app act like an attacker?">
+After a short fault, all copies retry at the same time, at once and without end. The servers come back and are knocked over again. Growing pauses, randomness and a maximum number of attempts prevent it.
+</Check>

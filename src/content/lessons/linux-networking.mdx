@@ -1,0 +1,316 @@
+---
+description: Namespaces, virtual cables, bridges, routes and VXLAN. You build a container network by hand and learn where to look when one fails.
+minutes: 20
+checked: 2026-12-23
+keywords: [linux networking, network namespace, netns, veth, bridge, br0, docker0, ip_forward, forwarding, netfilter, masquerade, vlan, vxlan, vni, vtep, geneve, ip-in-ip, ipip, overlay, underlay, encapsulation, container network, docker network, tcpdump, nsenter, fdb]
+reading:
+  - title: 'Linux manual: network_namespaces(7)'
+    url: https://man7.org/linux/man-pages/man7/network_namespaces.7.html
+    note: What exactly is separate in a network namespace.
+  - title: 'Linux manual: veth(4)'
+    url: https://man7.org/linux/man-pages/man4/veth.4.html
+    note: The virtual cable, in one page.
+  - title: 'RFC 7348: Virtual eXtensible Local Area Network (VXLAN)'
+    url: https://www.rfc-editor.org/rfc/rfc7348
+    note: The header, the port and the idea behind it.
+  - title: 'RFC 2003: IP Encapsulation within IP'
+    url: https://www.rfc-editor.org/rfc/rfc2003
+    note: The simplest tunnel there is.
+  - title: 'Linux kernel: VXLAN'
+    url: https://docs.kernel.org/networking/vxlan.html
+    note: The commands to create an interface and look into its table.
+  - title: 'iximiuz Labs: Computer Networking Fundamentals'
+    url: https://labs.iximiuz.com/courses/computer-networking-fundamentals
+    note: A course with exercises in the browser. Parts of it need an account.
+  - title: 'aiengineer.net: Kubernetes pod networking from scratch'
+    url: https://aiengineer.net/tech/kubernetes/kubernetes-pod-networking-from-scratch
+    note: Goes the same way, from namespace to tunnel, with a view to Kubernetes.
+---
+
+## In one minute
+
+A container is not a small computer. It is an ordinary program that Linux shows a private view of the network: its own interfaces, addresses, routes and firewall rules. This view is called a network namespace. A virtual cable connects it with the host, a virtual switch connects several of them, and the host works as their router. If containers on different hosts should feel like neighbours, their frames are wrapped into packets between the hosts. That is an overlay. Every part is a normal Linux tool that you can use by hand, and that you can look into when something fails.
+
+## Animation
+
+Follow a ping from one namespace to its neighbour and then to the outside. Switch off forwarding and see what still works. The second tab wraps a frame with VXLAN.
+
+<SceneFigure id="A23" />
+
+## How it works
+
+### The five parts
+
+| Part | In the real world it would be | Job |
+| --- | --- | --- |
+| <Term id="network-namespace">Network namespace</Term> | A separate room | Own interfaces, routes, ports and firewall rules |
+| <Term id="veth">veth pair</Term> | A cable | What goes in at one end comes out at the other |
+| <Term id="linux-bridge">Bridge</Term> | A switch | Connects many cables, learns MAC addresses |
+| Routes and forwarding | A router | Pass packets on between networks |
+| <Term id="netfilter">Netfilter</Term> | A firewall with NAT | Filter and rewrite addresses |
+
+Nothing here is specific to containers. Docker does not invent a network. It gives these commands for you.
+
+### Namespace: an empty room
+
+A new network namespace has one interface, `lo`, and even that is switched off. Because ports belong to the namespace, ten containers can all listen on port 80 without any conflict.
+
+Only the network is separate here. Files, processes and users have namespaces of their own. A container uses several kinds together. A pod in Kubernetes is several containers that share **one** network namespace, so they reach each other through `localhost`.
+
+### Cable and switch
+
+A veth pair is always made of two interfaces. You put one into the namespace and keep the other on the host. If one end goes away, the other does too.
+
+With two namespaces, one cable between them is enough. With ten, you need a bridge. The host ends of all cables are plugged into it, and it behaves like the switch in the [lesson on layer 2](/lessons/layer-2/): it learns which MAC address is behind which port. On a machine with Docker, the standard bridge is called `docker0`.
+
+A bridge in Linux has one extra ability. The host can give it an IP address. Then the host itself is a member of this network, and this address becomes the gateway for the containers.
+
+### The host as a router
+
+A packet for another network reaches the host through the bridge. By default, Linux drops packets that are not meant for itself. One setting changes that:
+
+```text
+net.ipv4.ip_forward = 1
+```
+
+Docker and Kubernetes switch it on. After the route table comes the firewall: packets that pass through are checked in the `forward` chain, not in `input`.
+
+One thing is still missing. The outside world has no route to `10.0.0.0/24`, so an answer would get lost. The host replaces the source address with its own, which is [NAT](/lessons/nat/). In the other direction, `docker run -p 8080:80` adds a rule that rewrites the destination.
+
+### LAN, VLAN, VXLAN
+
+These three names look alike and solve three different tasks.
+
+<Rows
+  label="LAN, VLAN and VXLAN compared"
+  columns={['Question', 'LAN', 'VLAN', 'VXLAN']}
+  rows={[
+    ['What it is', 'One local network', 'Several local networks on the same switches', 'A local network on top of a routed one'],
+    ['How frames are marked', 'Not at all', 'A tag of 4 bytes with a 12-bit number', 'A wrapper of 50 bytes with a 24-bit number'],
+    ['How many', 'One', 'About 4,000', 'About 16 million'],
+    ['Reaches as far as', 'The next router', 'The next router', 'Any place that UDP can reach'],
+    ['Typical use', 'At home', 'Office: staff, guests, phones', 'Data centres, clouds, containers'],
+  ]}
+/>
+
+A <Term id="vlan">VLAN</Term> divides a network. A <Term id="vxlan">VXLAN</Term> stretches one over other networks.
+
+### Inside VXLAN
+
+The host takes the complete Ethernet frame of the container and puts four things in front of it:
+
+| Header | Bytes | Says |
+| --- | --- | --- |
+| Outer Ethernet | 14 | To the next router |
+| Outer IP | 20 | From host to host |
+| UDP | 8 | Port 4789 |
+| VXLAN | 8 | The number of the network (<Term id="vni">VNI</Term>) |
+
+That is 50 bytes. For the MTU, the outer Ethernet does not count, but the **inner** one does, and it has 14 bytes too. So the sum is the same: 1,500 − 50 = 1,450 for the container.
+
+The network in between is called the <Term id="underlay">underlay</Term>. It sees only UDP between hosts. The network on top is the <Term id="overlay">overlay</Term>.
+
+How does host 1 know behind which host a MAC address is? It has a table, like a switch, but with IP addresses in place of ports. Classic VXLAN fills it by asking everybody. Kubernetes plugins write the entries themselves, because they know every pod.
+
+### Which tunnel?
+
+| Tunnel | Carries | Extra bytes (IPv4) | Remark |
+| --- | --- | --- | --- |
+| <Term id="ip-in-ip">IP-in-IP</Term> | IP packets | 20 | Smallest. Its own IP protocol (4), which some clouds do not let through, for example Azure |
+| VXLAN | Ethernet frames | 50 | UDP, so it passes nearly everywhere |
+| Geneve | Ethernet frames | 50 and more | Like VXLAN, with room for extra information |
+| WireGuard | IP packets | 60 | Encrypted. The others are **not** |
+
+For a container network, you often do not need Ethernet frames at all, only IP. IP-in-IP is then enough and costs less. VXLAN wins where the network in between is picky, because UDP is always welcome. And if the network in between can learn the routes to your containers, you need no tunnel. That is the fastest way.
+
+## For software engineers
+
+**`localhost` in a container is the container.** A program in a container that connects to `localhost:5432` searches for the database in its own room. Use the name of the other container. For a service on the host, Docker Desktop offers `host.docker.internal`.
+
+**Listen on `0.0.0.0` inside a container.** If your program listens only on `127.0.0.1`, a published port leads nowhere. The packets arrive at `eth0`, and there nobody listens. From outside you see a connection that is refused or closed at once.
+
+**Use a network of your own in Docker.** On the default bridge, containers do not find each other by name. After `docker network create shop`, they do.
+
+**You can use the host's tools on a container.** Small images have no `ss` or `tcpdump`, and that is good. Enter only its network:
+
+```text
+pid=$(docker inspect -f '{{.State.Pid}}' web)
+sudo nsenter --net --target "$pid" ss -tlnp
+```
+
+`nsenter` runs the host's program inside the room of the container. This works on Linux. On macOS and Windows, Docker runs in a virtual machine, so start a helper container with `--network container:web` instead.
+
+## For security engineers
+
+<Rows
+  label="Container networks from the security side"
+  columns={['Risk', 'Evidence', 'Controls']}
+  rows={[
+    ['On one bridge, every container reaches every other', 'Connections between containers that have nothing to do with each other', 'A separate network for each application; rules in the `forward` chain'],
+    ['A container with `--network host` or `--privileged`', '`docker inspect` shows `NetworkMode: host`', 'Forbid it by policy; it sees all interfaces and can change rules'],
+    ['A published port is open to the whole world', '`ss -tlnp` on the host shows `0.0.0.0`', 'Publish on `127.0.0.1` or put it behind a proxy; do not rely on rules in `input`'],
+    ['ARP spoofing on the bridge', 'One MAC address for several IP addresses', 'Take the right `NET_RAW` away from containers'],
+    ['Somebody sends their own packets to the VXLAN port', 'UDP 4789 or 8472 from an address that is not a host of yours', 'Allow the port only between your hosts; encrypt with IPsec or WireGuard'],
+    ['A container reads the cloud’s metadata service', 'Requests to 169.254.169.254', 'Block it for containers; use the newer version that needs a token'],
+  ]}
+/>
+
+**VXLAN has no password.** Whoever can send UDP to the port can inject frames into your container network. RFC 7348 says so itself, and leaves the protection to the network below. Close the port at the border of your hosts.
+
+**A namespace is a view, not a wall of steel.** All containers share one kernel. A hole in the kernel opens all rooms. For code that you do not trust, use virtual machines or a sandbox.
+
+**Look from the right place.** On `br0` you see the real container addresses, and on the uplink only the host. In an incident, record on the inside.
+
+## Try it
+
+You need Linux and root rights. On macOS or Windows, take a container: `docker run --rm -it --privileged debian:trixie bash`, then `apt-get update && apt-get install -y iproute2 iputils-ping nftables procps tcpdump`. The output was recorded in such a container on 2026-12-23 and shortened.
+
+The complete scripts are in the repository, in [labs/netns](https://github.com/harshagv/packet-atlas/tree/main/labs/netns) and [labs/vlan](https://github.com/harshagv/packet-atlas/tree/main/labs/vlan). They check every step and clean up behind them.
+
+### Step 1: an empty room
+
+<Terminal
+  command={`ip netns add red
+ip netns exec red ip -br link
+ip netns exec red ping -c 1 127.0.0.1`}
+  output={`
+lo      DOWN    00:00:00:00:00:00 <LOOPBACK>
+ping: connect: Network is unreachable
+`}
+/>
+
+Not even `localhost` works. `ip netns exec red` runs one command inside the room.
+
+### Step 2: two rooms and a cable
+
+<Terminal
+  command={`ip netns add blue
+ip link add cable netns red type veth peer name cable netns blue
+ip -n red  addr add 10.0.9.1/30 dev cable
+ip -n blue addr add 10.0.9.2/30 dev cable
+ip -n red  link set cable up
+ip -n blue link set cable up
+ip netns exec red ping -c 1 10.0.9.2`}
+  output={`
+64 bytes from 10.0.9.2: icmp_seq=1 ttl=64 time=0.051 ms
+`}
+/>
+
+`ip -n red` is short for "in the namespace red". Clean up with `ip netns del red; ip netns del blue`. The cable goes with them.
+
+### Step 3: a bridge and a way out
+
+From here on, use the script `labs/netns/setup.sh`. It builds the network of the animation: two rooms, a bridge, a host, and a second machine outside. Look at the same ping on both sides of the host:
+
+<Terminal
+  command={`ip netns exec atlas-red ping -c 1 198.51.100.20
+# meanwhile, in two other windows:
+ip netns exec atlas-host tcpdump -nn -i br0 icmp
+ip netns exec atlas-host tcpdump -nn -i uplink icmp`}
+  output={`
+br0     IP 10.0.0.11 > 198.51.100.20: ICMP echo request, id 72, seq 1
+uplink  IP 198.51.100.10 > 198.51.100.20: ICMP echo request, id 72, seq 1
+`}
+/>
+
+Same id, same number, another sender. That is NAT at work. Now switch off forwarding:
+
+<Terminal
+  command={`ip netns exec atlas-host sysctl -w net.ipv4.ip_forward=0
+ip netns exec atlas-red ping -c 1 -W 1 10.0.0.12      | grep received
+ip netns exec atlas-red ping -c 1 -W 1 198.51.100.20  | grep received`}
+  output={`
+net.ipv4.ip_forward = 0
+1 packets transmitted, 1 received, 0% packet loss
+1 packets transmitted, 0 received, 100% packet loss
+`}
+/>
+
+The neighbour still answers, because the bridge needs no routing.
+
+### Step 4: a VLAN, then an overlay
+
+After `labs/vlan/setup.sh`, two switches share one cable. The second one shows which port belongs to which VLAN:
+
+<Terminal
+  command="bridge -n atlas-sw2 vlan show"
+  output={`
+port       vlan-id
+trunk      10
+             20
+port-b     10 PVID Egress Untagged
+port-c     20 PVID Egress Untagged
+`}
+/>
+
+On the trunk, both VLANs travel with a tag. The access ports take the tag off (`Untagged`).
+
+The same script builds two hosts in different subnets with a VXLAN between them. This is the table that replaces the ports of a switch:
+
+<Terminal
+  command={`bridge -n atlas-node1 fdb show dev vxlan100 | grep dst
+ip netns exec atlas-net tcpdump -nn -i to-node1 udp port 4789`}
+  output={`
+62:49:43:e9:f8:c3 dst 192.168.2.10 self
+00:00:00:00:00:00 dst 192.168.2.10 self permanent
+
+IP 192.168.1.10.35695 > 192.168.2.10.4789: VXLAN, flags [I] (0x08), vni 100
+IP 10.0.0.11 > 10.0.0.12: ICMP echo request, id 81, seq 1, length 64
+`}
+/>
+
+The first line of the table says: this MAC address is behind host 192.168.2.10. The line with zeros is for everything unknown. In the capture you see two IP headers, one inside the other.
+
+And the limit is exact:
+
+<Terminal
+  command={`ip netns exec atlas-pod1 ping -c 1 -M do -s 1422 10.0.0.12
+ip netns exec atlas-pod1 ping -c 1 -M do -s 1423 10.0.0.12`}
+  output={`
+1430 bytes from 10.0.0.12: icmp_seq=1 ttl=64 time=0.138 ms
+ping: sendmsg: Message too long
+`}
+/>
+
+1,422 bytes of data and 28 bytes of headers make 1,450. One more does not fit.
+
+## When it breaks
+
+Work from the inside to the outside. At each station, ask: does the packet arrive here, and does it leave again?
+
+<Rows
+  label="Common failures in container networks"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['Neighbours answer, everything else does not', 'Forwarding is off, or a `forward` rule drops', '`sysctl net.ipv4.ip_forward`; counters in `nft list ruleset`'],
+    ['The request leaves the host with a private sender, and no answer comes', 'The NAT rule is missing', '`tcpdump` on the uplink shows `10.0.0.11` as source'],
+    ['`Network is unreachable`, at once', 'No default route in the namespace', '`ip netns exec <name> ip route`'],
+    ['`Destination Host Unreachable` after some seconds', 'Nobody answers ARP: wrong bridge, wrong VLAN, interface down', '`bridge link`; `bridge vlan show`; `ip neigh` shows FAILED'],
+    ['Port published, but the connection is refused', 'The program listens only on 127.0.0.1 in the container', '`nsenter --net --target <pid> ss -tlnp`'],
+    ['Containers on one host reach each other, across hosts they do not', 'UDP 4789 or 8472 is blocked', '`tcpdump -nn udp port 4789` on both hosts'],
+    ['Across hosts, small requests work and large ones hang', 'The MTU inside is not smaller than the one outside', '`ping -M do -s 1422`, then 1,472'],
+    ['A new Docker network cuts off the office network', 'Both use the same address range', '`ip route get <office address>` points to a bridge'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="Two containers on one bridge reach each other. Neither reaches the internet. Which two settings of the host do you check first?">
+`net.ipv4.ip_forward` and the rules of the `forward` chain. If packets leave the host with a private source address, the NAT rule is missing as well.
+</Check>
+
+<Check q="Your web server in a container listens on 127.0.0.1:80 and you published the port. Why does the browser get no page?">
+In the container, 127.0.0.1 is the container itself. Published traffic arrives at its `eth0`, where nobody is listening. The program must listen on 0.0.0.0.
+</Check>
+
+<Check q="Why must the MTU inside a VXLAN be 1,450 if the network outside carries 1,500?">
+The wrapper takes 50 bytes: 20 for the outer IP header, 8 for UDP, 8 for VXLAN and 14 for the inner Ethernet header.
+</Check>
+
+<Check q="When would you use a VLAN and when a VXLAN?">
+A VLAN to divide a network whose switches are your own, such as staff and guests in an office. A VXLAN to have one shared network across hosts that are connected only by routing, as in a cloud.
+</Check>
+
+<Check q="A colleague says: our container traffic between the hosts is safe, it goes through a VXLAN tunnel. What do you answer?">
+VXLAN wraps, but it does not encrypt and does not check who sends. Anybody on the way can read it. Use encryption between the hosts or TLS between the programs, and allow the port only between your own hosts.
+</Check>

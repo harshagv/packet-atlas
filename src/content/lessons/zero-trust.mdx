@@ -1,0 +1,262 @@
+---
+description: Why being inside the network proves nothing, how access is decided for each request, and how a company gets there in small steps.
+minutes: 16
+checked: 2026-12-23
+keywords: [zero trust, ztna, beyondcorp, sdp, software-defined perimeter, single packet authorization, spa, identity-aware proxy, access proxy, device posture, device trust, mfa, passkey, phishing-resistant, least privilege, microsegmentation, browser isolation, lateral movement, nist 800-207, policy decision point, sse, sase]
+reading:
+  - title: 'NIST SP 800-207: Zero Trust Architecture'
+    url: https://csrc.nist.gov/pubs/sp/800/207/final
+    note: The reference for the terms. Chapter 2 has the seven tenets, chapter 7 the way there.
+  - title: 'CISA: Zero Trust Maturity Model'
+    url: https://www.cisa.gov/zero-trust-maturity-model
+    note: Five areas with four levels each. Useful for a plan over several years.
+  - title: 'NCSC (UK): Zero trust architecture design principles'
+    url: https://www.ncsc.gov.uk/collection/zero-trust-architecture
+    note: Eight principles in plain language.
+  - title: 'Google: BeyondCorp, a new approach to enterprise security'
+    url: https://research.google/pubs/beyondcorp-a-new-approach-to-enterprise-security/
+    note: How one large company removed its internal network from the picture.
+  - title: 'Cloud Security Alliance: Software-Defined Perimeter Specification v2'
+    url: https://cloudsecurityalliance.org/artifacts/software-defined-perimeter-zero-trust-specification-v2
+    note: Controller, hosts and single packet authorization.
+  - title: 'Cloudflare: how to implement Zero Trust'
+    url: https://www.cloudflare.com/learning/access-management/how-to-implement-zero-trust/
+    note: Cloudflare Learning Center.
+  - title: 'Cloudflare: software-defined perimeter'
+    url: https://www.cloudflare.com/learning/access-management/software-defined-perimeter/
+    note: Cloudflare Learning Center.
+  - title: 'Cloudflare: what is browser isolation?'
+    url: https://www.cloudflare.com/learning/access-management/what-is-browser-isolation/
+    note: Cloudflare Learning Center.
+---
+
+## In one minute
+
+For decades, companies built a wall around their network. Outside was dangerous, inside was trusted. This fails as soon as an attacker is inside, and one stolen password is enough. Zero Trust drops the idea of a trusted inside. Every request to every application is checked: who is asking, from which device, and may they do exactly this? It is a way to design access, not a product that you can buy and switch on.
+
+## Animation
+
+The same employee, the same stolen password, two designs. Compare what the attacker can reach. Then see what happens to the right person on a neglected laptop.
+
+<SceneFigure id="A21" />
+
+## How it works
+
+### Castle or hotel
+
+The old design is a castle. The gate is guarded, and whoever is in the yard may go anywhere.
+
+The new design is a hotel. Anybody can walk into the lobby. But each door has its own lock, your card opens only your room, the card expires, and the front desk can cancel it at any moment.
+
+A VPN is a second gate in the castle wall. It is well guarded, but behind it lies the same yard.
+
+### The ideas
+
+NIST has written down seven tenets. In short, they say:
+
+- The **place** proves nothing. A request from the office is treated like one from a café.
+- Access is given **per application and per session**, not to the network.
+- The decision uses **everything that is known**: person, device, time, behaviour, how sensitive the data is.
+- People and programs get the **smallest right** that is enough.
+- All connections are **encrypted**, inside too.
+- Devices and connections are **watched all the time**, and what is learned changes the next decision.
+
+The name is a little misleading. In the end, something is trusted, or nobody could work. But the trust is earned anew each time and does not come from a cable.
+
+### Who decides, and who enforces
+
+Two roles are at the centre. The <Term id="pdp">policy decision point</Term> knows the rules and says yes or no. The <Term id="pep">policy enforcement point</Term> stands in the path and carries out the decision.
+
+```text
+person + device  -->  enforcement point  -->  application
+                       |            ^
+                       | may this?  | yes, for 1 hour
+                       v            |
+                      decision point  <--  identity provider
+                                      <--  device management
+                                      <--  threat data and logs
+```
+
+The enforcement point can be an access proxy in front of web applications, a gateway, an agent on the server, or the sidecar of a service mesh.
+
+### The questions for each request
+
+<Rows
+  label="What a decision is made of"
+  columns={['Question', 'Good proof', 'Weak proof']}
+  rows={[
+    ['Who is it?', 'Login with a passkey or security key', 'Password; password and code, because both can be typed into a false page'],
+    ['Which device?', 'A certificate that cannot be copied off the device', 'A name or an address'],
+    ['Is the device healthy?', 'Report from device management: updated, disk encrypted, protection running', 'The user’s word'],
+    ['May this person use this application?', 'Membership in a group that belongs to the job', '“They are on the VPN”'],
+    ['Is anything unusual?', 'New country, odd hour, hundreds of downloads', 'Nobody looks'],
+  ]}
+/>
+
+The health of the device is called <Term id="device-posture">device posture</Term>. The first line matters most. A <Term id="passkey">passkey</Term> is bound to the real website. On a false page it simply does not work, so there is nothing to steal.
+
+### Software-defined perimeter
+
+A <Term id="sdp">software-defined perimeter</Term>, or SDP, is one way to build this. The application is invisible until somebody is allowed to use it.
+
+1. The user's program first talks to a **controller**. It checks person and device.
+2. The controller tells the gateway: expect this client.
+3. Only now does the client connect to the gateway, and it gets exactly this application.
+
+Before step 3, the gateway answers nobody. A client has to send one signed packet first. This is <Term id="spa">single packet authorization</Term>. A port scan finds nothing, so an unknown hole in the gateway is much harder to use.
+
+| Question | VPN | SDP or access proxy |
+| --- | --- | --- |
+| Gives access to | A network | One application |
+| Checks | At login | For each session or request |
+| Visible from outside | The gateway answers everybody | A login page, or nothing |
+| After stolen credentials | Everything that the network allows | The applications of one person, if the device check is passed too |
+| Works for | Any protocol | Web very well; others through an agent |
+
+Products of this kind are often sold as ZTNA, "Zero Trust network access".
+
+### Browser isolation
+
+Many attacks arrive through the browser. <Term id="browser-isolation">Browser isolation</Term> runs the page somewhere else, usually in the provider's cloud. The laptop receives only a picture of it, or a cleaned version. If the page attacks the browser, it hits a disposable machine that is thrown away afterwards.
+
+This fits two cases well: unknown links, for example from email, and people on foreign devices. In the second case you can also forbid copying and downloading. It costs money and some speed, and some pages look wrong. So use it for part of the traffic, not for all of it.
+
+### Getting there
+
+Nobody replaces everything at once, and NIST expects old and new to live side by side for a long time. A good order:
+
+1. **Know your people and accounts.** One place for logins. Include service accounts, which are often the most powerful ones and have no owner.
+2. **Know your devices.** A list, and a way to ask each device about its state.
+3. **Know your applications** and who really needs them. Traffic logs tell you more than old documents.
+4. **Phishing-resistant login for everybody,** administrators first. This step alone brings more than any other.
+5. **Move one application** behind an access proxy. Choose one that is used often and is not critical. Only log at first, then enforce.
+6. **Move the others in groups,** and take away the rights in the VPN each time.
+7. **Shrink the network** behind it, so that servers talk only to those they need.
+8. **Watch and correct.** Rules without review become the new castle.
+
+Step 6 is where many projects stop. If the VPN still opens everything, the attacker takes the VPN.
+
+## For software engineers
+
+**Do not trust the internal network in your code.** An internal API needs authentication like a public one. "It is only reachable from inside" is a sentence from many incident reports.
+
+**Check who sends you the identity.** Behind an access proxy, the app gets the user in a header or a signed token. Verify the signature, the issuer and the audience of the token each time. A plain header like `X-User: dana` can be sent by everybody who reaches your app without the proxy.
+
+**Services need identities too.** Give each its own short-lived credentials or a certificate, not one shared key for all. Kubernetes and the clouds can issue them. [Mutual TLS](/lessons/tls/) is the common way.
+
+**Design for changing rights.** A session that was allowed at 9:00 may be refused at 9:30. Handle a 401 in the middle of work, and do not lose what the user has typed.
+
+**Say why access was refused.** "Your device is missing an update" helps. "Forbidden" creates a ticket.
+
+## For security engineers
+
+<Rows
+  label="What can still go wrong"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['Session cookie stolen after a proper login', 'The same session from two devices or networks', 'Short sessions; bind them to the device; ask again for sensitive actions'],
+    ['Malicious software on a healthy laptop', 'Normal user, unusual amount or speed', 'Endpoint protection; limits on downloads; small rights'],
+    ['The application is reached without the proxy', 'Requests in the app log without the token of the proxy', 'Accept connections from the proxy only, and verify the token'],
+    ['The help desk resets the login of a “colleague” on the phone', 'New device or passkey shortly after a call', 'Strict identity check; a waiting time; tell the user on another channel'],
+    ['The identity provider is taken over', 'New administrators, changed rules, unknown federated domains', 'Security keys for administrators; alarms on every change; an emergency account that is kept offline'],
+    ['Everybody gets an exception', 'The list of exceptions grows every month', 'End date for every exception; report the number to management'],
+  ]}
+/>
+
+**You have moved the crown jewels.** The identity provider and the policy engine now decide about everything. Protect them better than anything else, and plan for the day when they are down. If nobody can log in, nobody can repair the login.
+
+**Logs become much better.** Every line has a person, a device, an application and a decision. Three good alarms to begin with: one person denied from an unknown device, one person using far more applications than usual, and any change to the rules themselves.
+
+**Beware of the label.** Many products are sold as Zero Trust. Ask three questions. Does it decide per application or per network? Does it know the state of the device? What does an attacker with a valid password reach?
+
+## Try it
+
+You do not need a product to test the main idea. Do the first two on your own systems, or with written permission.
+
+### What does one login reach?
+
+From an ordinary user's laptop on the VPN or in the office:
+
+<Terminal
+  command={`for host in 10.0.0.10 10.0.0.20 10.0.0.30; do
+    nc -zv -w 2 $host 443 2>&1 | tail -1
+done`}
+  output={`
+Connection to 10.0.0.10 443 port [tcp/https] succeeded!
+Connection to 10.0.0.20 443 port [tcp/https] succeeded!
+nc: connect to 10.0.0.30 port 443 (tcp) timed out: Operation now in progress
+`}
+/>
+
+An example, not a real run. The wording differs between versions of `nc`. Every "succeeded" to a server that this person does not need is a finding. An attacker with this account would get the same list.
+
+### Is the application only behind the proxy?
+
+<Terminal
+  command={`curl -sI https://wiki.example.com/ | grep -iE '^(HTTP|location)'
+curl -sI -m 5 --connect-to wiki.example.com:443:203.0.113.10:443 https://wiki.example.com/`}
+  output={`
+HTTP/2 302
+location: https://login.example.com/...
+`}
+/>
+
+Use your own names. The first command must lead to a login. The second goes to the address of the application server directly, around the proxy. The right result is a timeout or a refusal. If you see the wiki, the proxy is only decoration.
+
+### Look inside an identity token
+
+An access proxy usually passes on a signed token. It has three parts, and the middle one is readable text, not encrypted. This example is made up on the spot, so you can run it anywhere:
+
+<Terminal
+  command={`python3 - <<'PY'
+import base64, json
+claims = {"iss": "https://login.example.com", "aud": "wiki", "sub": "dana", "exp": 1798000000}
+part = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+print(part[:40] + "...")
+print(json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))))
+PY`}
+  output={`
+eyJpc3MiOiAiaHR0cHM6Ly9sb2dpbi5leGFtcGxl...
+{'iss': 'https://login.example.com', 'aud': 'wiki', 'sub': 'dana', 'exp': 1798000000}
+`}
+/>
+
+Reading is not verifying. Your app must check the signature with the public key of the issuer. It must also check that `aud` names **this** app and that `exp` has not passed. Otherwise a token for the canteen menu opens the payroll.
+
+## When it breaks
+
+<Rows
+  label="Common failures with access per request"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['One person is refused, colleagues are not', 'Group or device check', 'The access log of the proxy names the check that failed'],
+    ['Everybody is refused at the same moment', 'The identity provider is down, or a rule was changed', 'Status of the provider; the change log of the rules'],
+    ['Endless jumping between login and application', 'The cookie is not stored, or the clock is wrong', 'Browser tools, network tab: is the cookie set and sent back? Compare the time on both servers'],
+    ['The web works, the desktop program does not', 'The proxy speaks only HTTP', 'Look at the port the program uses: it needs an agent or a tunnel for one application'],
+    ['A script or build job fails after the change', 'It cannot click through a login', 'The answer is a 302 to the login page. Give the job its own service identity'],
+    ['“Device not healthy”, and the user swears that it is', 'The device has not reported for days', 'Last contact in the device management'],
+    ['The app sees every request from the same user', 'It reads the identity of the proxy, not of the person', 'Log the claims of the token that the app receives'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="An attacker has the password of an employee and also a valid code from their app. What can they reach with a VPN, and what with an access proxy that checks the device?">
+With the VPN, everything that the network allows for this user, often all servers. With the proxy, nothing, because the device has no company certificate. Even if it had one, only the applications of this one person.
+</Check>
+
+<Check q="Why is a passkey better than a password with a code from an app?">
+Password and code can both be typed into a false page, and the attacker uses them within seconds. A passkey is bound to the real address of the site. On another address the browser does not offer it.
+</Check>
+
+<Check q="The security team put an access proxy in front of the wiki. The wiki server still answers everybody inside the office directly. What is wrong?">
+The proxy can be walked around, so its checks mean nothing. The server must accept connections only from the proxy, and the app should verify the proxy's token.
+</Check>
+
+<Check q="Someone suggests buying “a Zero Trust box” and removing the firewall next month. What would you say?">
+Zero Trust is a design and a longer way, not a box. Begin with accounts, devices and strong login, then move applications one by one. Firewalls stay useful for dividing the network.
+</Check>
+
+<Check q="Why does browser isolation help with a link from an unknown email?">
+The page runs on a machine far away that is thrown away afterwards. If it attacks the browser, it does not reach the laptop. It does not stop someone from typing a password into a false page, so strong login is needed too.
+</Check>

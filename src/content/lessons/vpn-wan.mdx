@@ -1,0 +1,303 @@
+---
+description: What a tunnel wraps and hides, how IPsec, TLS and WireGuard compare, how networks are joined, and why large packets vanish in a VPN.
+minutes: 20
+checked: 2026-12-23
+keywords: [vpn, ipsec, ike, ikev2, esp, ssl vpn, tls vpn, dtls, wireguard, split tunnel, full tunnel, site-to-site, remote access, vpc peering, transit gateway, hub and spoke, privatelink, private endpoint, mtu, mss clamping, path mtu discovery, pmtud, black hole, mpls, l3vpn, sd-wan, sase, network modernisation, leased line, direct connect]
+reading:
+  - title: 'RFC 4301: Security Architecture for the Internet Protocol'
+    url: https://www.rfc-editor.org/rfc/rfc4301
+    note: The plan of IPsec, with transport and tunnel mode.
+  - title: 'RFC 7296: Internet Key Exchange Protocol Version 2'
+    url: https://www.rfc-editor.org/rfc/rfc7296
+    note: How two gateways recognise each other and agree on keys.
+  - title: 'RFC 4303: IP Encapsulating Security Payload'
+    url: https://www.rfc-editor.org/rfc/rfc4303
+    note: The wrapper itself, field by field.
+  - title: 'WireGuard: protocol'
+    url: https://www.wireguard.com/protocol/
+    note: The whole design on one page.
+  - title: 'RFC 4459: MTU and Fragmentation Issues with In-the-Network Tunneling'
+    url: https://www.rfc-editor.org/rfc/rfc4459
+    note: All ways to deal with packets that no longer fit.
+  - title: 'RFC 4364: BGP/MPLS IP Virtual Private Networks'
+    url: https://www.rfc-editor.org/rfc/rfc4364
+    note: How providers keep the networks of many customers apart.
+  - title: 'AWS: what is VPC peering?'
+    url: https://docs.aws.amazon.com/vpc/latest/peering/what-is-vpc-peering.html
+    note: Its limits are listed on the pages that follow.
+  - title: 'CISA and partners: modern approaches to network access security'
+    url: https://www.cisa.gov/resources-tools/resources/modern-approaches-network-access-security
+    note: Why several governments advise moving away from classic remote-access VPNs.
+  - title: 'Cloudflare: IPsec vs. SSL VPN'
+    url: https://www.cloudflare.com/learning/network-layer/ipsec-vs-ssl-vpn/
+    note: Cloudflare Learning Center.
+  - title: 'Cloudflare: how to migrate from MPLS'
+    url: https://www.cloudflare.com/learning/network-layer/how-to-migrate-from-mpls/
+    note: Cloudflare Learning Center.
+  - title: 'Cloudflare: preparing for network modernisation'
+    url: https://www.cloudflare.com/learning/network-layer/how-to-prepare-for-network-modernization-projects/
+    note: Cloudflare Learning Center.
+---
+
+## In one minute
+
+A virtual private network, or VPN, connects two places over a network that neither of them trusts. One end takes a complete packet, encrypts it and puts it inside another packet. The other end takes it out again. In between, everybody sees only that the two ends are talking. The wrapper has a price: it takes up space, so large packets may no longer fit, and this causes the most puzzling VPN fault. And it protects only the road. Whoever is inside the tunnel is not automatically harmless.
+
+## Animation
+
+Wrap a packet with IPsec and unwrap it at the other end. Then break it: a firewall blocks ICMP, and large packets vanish. The second tab shows the same idea with TLS.
+
+<SceneFigure id="A20" />
+
+## How it works
+
+### Two jobs for one word
+
+- **Site-to-site.** Two gateways connect two networks, day and night. The computers behind them know nothing about it. Example: an office and a cloud.
+- **Remote access.** A program on one laptop connects one person to a network.
+
+A VPN that you buy to look like you are in another country is the second kind. Its other end just happens to be a stranger's server and not your company.
+
+### IPsec: two protocols with two tasks
+
+**<Term id="ike">IKE</Term>** comes first. The gateways prove who they are, with certificates or a shared secret, and agree on keys. IKE uses UDP port 500, or 4500 if there is a NAT on the way. Use version 2. Version 1 was officially retired in 2023.
+
+**<Term id="esp">ESP</Term>** then carries the data. It is its own IP protocol, number 50, next to TCP (6) and UDP (17). It has no ports, so many NAT devices cannot handle it. In that case ESP is put into UDP port 4500.
+
+ESP knows two modes. In **tunnel mode** the whole packet is wrapped and gets a new IP header. In transport mode only the content is encrypted and the old header stays. Between networks, you want tunnel mode.
+
+A firewall for IPsec must therefore allow **three** things: UDP 500, UDP 4500 and protocol 50. The last one is often forgotten, because it is not a port.
+
+### Comparing the three common kinds
+
+<Rows
+  label="IPsec, TLS VPN and WireGuard"
+  columns={['Question', 'IPsec', 'TLS VPN', 'WireGuard']}
+  rows={[
+    ['Runs over', 'ESP, or UDP 4500', 'TCP 443, often also UDP 443 (DTLS)', 'One UDP port of your choice'],
+    ['Good at', 'Joining networks; spoken by every router and cloud', 'Remote access from hotels and strict networks', 'Small, fast, easy to set up'],
+    ['Identity', 'Certificate or shared secret of a gateway', 'Login of a person, with MFA', 'A public key for each end'],
+    ['Encryption', 'Negotiated from a list', 'Whatever TLS negotiates', 'Fixed: ChaCha20-Poly1305'],
+    ['Weak point', 'Many settings that must match on both sides', 'A large program that faces the internet', 'No user management built in'],
+  ]}
+/>
+
+"SSL VPN" is still the name in many products. What they use, or should use, is TLS.
+
+WireGuard keeps the design small. Each end has a key pair, and a list called <Term id="allowed-ips">`AllowedIPs`</Term> connects keys with addresses. When sending, the list works like a route table: which peer owns this destination? When receiving, it works like a filter: may this peer use this sender address? A server does not answer packets without a valid key, so a port scan does not find it.
+
+### Split or full tunnel
+
+The VPN client changes the route table of the laptop. That is all there is to this choice.
+
+| Question | <Term id="split-tunnel">Split tunnel</Term> | Full tunnel |
+| --- | --- | --- |
+| Goes through the VPN | Only company addresses | Everything |
+| Advantage | Fast; video calls take the short way | The company can check all traffic |
+| Disadvantage | The laptop is connected to both sides at once | Long way round; load on the gateway |
+
+With a split tunnel, DNS needs care. Company names must go to the company's DNS server and all others to the usual one. If this is wrong, internal names cannot be found, or your private questions go to the company.
+
+### Large packets that vanish
+
+A normal Ethernet link carries packets of up to 1,500 bytes. That is its <Term id="mtu">MTU</Term>. A tunnel needs some of that for its wrapper.
+
+| Tunnel over IPv4 | Extra bytes | Largest packet inside |
+| --- | --- | --- |
+| IPsec, tunnel mode with AES-GCM | 54 to 57 | 1,446 |
+| WireGuard | 60, or 80 over IPv6 | 1,440, or 1,420 |
+| VXLAN (not encrypted) | 50 | 1,450 |
+
+Normally nobody notices. A router that cannot forward a packet sends back an ICMP message: "too big, 1,446 fit". The sender then uses smaller packets. This is <Term id="pmtud">path MTU discovery</Term>.
+
+It fails when **two** things come together. The packet carries the mark "don't fragment", as nearly all TCP packets do. And a firewall blocks the ICMP message. Either one alone is harmless. Together they form a **black hole**: the connection opens, small answers arrive, and everything large hangs without an error.
+
+Three cures, best first:
+
+1. Allow ICMP "fragmentation needed" (type 3, code 4) and, for IPv6, "packet too big" (type 2).
+2. Let the gateway lower the <Term id="mss">MSS</Term> in passing connections. This is called <Term id="mss-clamping">MSS clamping</Term>. It works for TCP only.
+3. Set a smaller MTU on the tunnel interface, so that both ends know it from the start.
+
+### Joining cloud networks
+
+<Rows
+  label="Ways to join networks in a cloud"
+  columns={['Way', 'What it is', 'Mind this']}
+  rows={[
+    ['Peering', 'A direct link between two cloud networks', 'Not transitive: A–B and B–C does not give A–C. Address ranges must not overlap'],
+    ['Hub and spoke', 'Every network connects to one hub, such as a transit gateway', 'The route tables of the hub decide who may talk to whom. Keep test and production apart there'],
+    ['Site-to-site VPN', 'A tunnel from your building over the internet', 'Cheap and quick to build. Use both tunnels that the cloud offers, not only one'],
+    ['Dedicated line', 'A rented connection into the cloud', 'Even delay, long delivery time. Usually not encrypted, so add TLS or IPsec'],
+    ['Private endpoint', 'One service appears as an address in your own network', 'Only this one service, one direction. Overlapping ranges do not matter'],
+  ]}
+/>
+
+Why is <Term id="vpc-peering">peering</Term> not transitive? Because each side only knows the routes of its direct partner, and the cloud does not forward traffic from one peering into another. With 4 networks you need 6 links, and with 10 you need 45. That is when people move to <Term id="hub-and-spoke">hub and spoke</Term>.
+
+A <Term id="private-endpoint">private endpoint</Term> is the smallest connection. The others join networks, and this one publishes a single service. The most common fault with it is DNS: the name still leads to the public address, so traffic takes the old way or is refused.
+
+<Note title="Vendor facts, checked on 2026-12-23">
+Each **AWS** site-to-site VPN has two tunnels that end in different places. AWS takes one of them down for maintenance now and then, so set up both. VPC peering allows packets of 9,001 bytes within a region and 8,500 between regions. AWS calls private endpoints PrivateLink, Azure calls them Private Link and Private Endpoint.
+</Note>
+
+### MPLS, and why companies leave it
+
+For a long time, companies with many branches rented a private network from one provider. Most of these run on <Term id="mpls">MPLS</Term>. The provider's first router puts a short label in front of each packet. The routers after it look only at the label. Two customers can use the same private addresses, because their packets carry different labels.
+
+This has real advantages: one contract, one responsible party, and promised delay and loss. The price is high, and a new branch takes weeks or months. The larger problem is that the traffic has changed. When most programs run in the cloud, sending everything through the head office first makes no sense.
+
+And one mistake should not survive: **MPLS separates, it does not encrypt.** The provider can read everything. The standard for these networks says so itself.
+
+What comes after it is often called <Term id="sd-wan">SD-WAN</Term>. Each branch gets one or two ordinary internet connections. A device builds encrypted tunnels over them, measures delay and loss, and sends each program over the better line. If the security functions move to the provider's cloud as well (web filter, access proxy, firewall), the sales word is SASE.
+
+### Changing a grown network
+
+Projects of this kind rarely fail because of technology. They fail because nobody knew what was there. A sensible order:
+
+1. **Write down what exists.** Sites, lines, contracts and their end dates, address ranges, and which program needs what.
+2. **Measure before you change.** Delay, loss and use, over some weeks.
+3. **Solve the addresses early.** Overlapping ranges are the most common obstacle.
+4. **Start with one unimportant branch,** and run old and new side by side.
+5. **Decide how to go back,** for each step, before you take it.
+6. **Move the rest in groups** and end the old contracts only after the last one.
+
+## For software engineers
+
+**"Works at home, not over the VPN" with large data is an MTU problem** until the opposite is proven. Typical signs: login works, `git clone` hangs. SSH connects and freezes at the first long output. Small API calls are fine and uploads stop.
+
+**A VPN is not a reason to skip TLS.** The tunnel ends at the gateway. From there to your server, the traffic is open.
+
+**Expect the address to change.** Behind a VPN, users come from one pool of addresses or a single one. A rate limit or audit by address loses its meaning.
+
+**Overlapping ranges will find you.** If your Docker network uses `172.17.0.0/16` and the office does too, the office is out of reach while Docker is running. `ip route get <address>` shows which one wins.
+
+**Ask for one service, not for the network.** If your app needs a partner's database, a private endpoint is a smaller request than a tunnel, and easier to approve.
+
+## For security engineers
+
+<Rows
+  label="VPNs from the security side"
+  columns={['Risk', 'Evidence', 'Controls']}
+  rows={[
+    ['A hole in the VPN gateway itself. It faces the internet and stands in front of everything', 'Vendor warnings; new admin accounts; logins without a matching session', 'Update within days, not months; management never on the public side; consider replacing old SSL VPN boxes'],
+    ['Stolen password', 'Login from a new country or device; two places at the same time', 'Phishing-resistant MFA; device certificate; short sessions'],
+    ['After the login, everything is in reach', 'One VPN user talks to many servers', 'Rules per group on the gateway; access per application instead of per network'],
+    ['Old algorithms are still accepted', 'IKEv1, 3DES or small groups in the settings', 'IKEv2 with AES-GCM; delete the rest from the list'],
+    ['A shared secret that ten people know', 'The same secret in several tunnels, for years', 'Certificates; one secret per tunnel; change it when people leave'],
+    ['Recorded today, decrypted later', 'None. That is the problem', 'WireGuard with an additional shared secret, or IKEv2 with several key exchanges (RFC 9370)'],
+    ['A partner network is a way in', 'Connections from the partner to servers that they never needed', 'Treat the tunnel like the internet: firewall behind it, list of allowed destinations'],
+  ]}
+/>
+
+**A tunnel hides the content, not the fact.** Who talks to whom, how much and when stays visible. For a journalist or a merger, that can be enough to give something away.
+
+**Your sensors go blind.** Inside the tunnel, a network sensor sees only ESP. Place it behind the gateway, where the packets are open.
+
+**The advice of public agencies has changed.** In June 2024, CISA and partners in other countries urged organisations of all sizes to move from classic remote access towards Zero Trust and similar services. The [next lesson](/lessons/zero-trust/) explains what that means.
+
+## Try it
+
+### Which way does a packet take?
+
+Run this with the VPN switched off and on. The output comes from a test container with a split tunnel, run on 2026-12-23.
+
+<Terminal
+  command={`ip route get 10.2.0.30
+ip route get 203.0.113.10`}
+  output={`
+10.2.0.30 dev tun0 src 10.9.0.5 uid 0
+203.0.113.10 via 192.168.1.1 dev wlan0 src 192.168.1.20 uid 0
+`}
+/>
+
+The company address leaves through `tun0`, the VPN. The rest goes to the home router. With a full tunnel, the second line says `tun0` as well. On macOS, use `route -n get 10.2.0.30`.
+
+Many clients do not replace the default route. They add `0.0.0.0/1` and `128.0.0.0/1`, which together cover everything and are more specific. When the VPN ends, the old default route is still there.
+
+### Find the largest packet
+
+This network has an IPsec tunnel between two test gateways.
+
+<Terminal
+  command="ping -c 1 -M do -s 1472 10.2.0.30"
+  output={`
+PING 10.2.0.30 (10.2.0.30) 1472(1500) bytes of data.
+From 10.1.0.1 icmp_seq=1 Frag needed and DF set (mtu = 1446)
+`}
+/>
+
+`-M do` forbids cutting. `-s 1472` plus 28 bytes of headers makes 1,500. The gateway answers with the size that fits. So discovery works here, and `-s 1418` gets through. On macOS the command is `ping -c 1 -D -s 1472`.
+
+### What the black hole looks like
+
+The same tunnel, but now a firewall in front of the server blocks ICMP. First a small page, then a file of 200,000 bytes:
+
+<Terminal
+  command={`curl -sS -o /dev/null -w '%{http_code} %{size_download}\\n' http://10.2.0.30/small
+curl -sS -m 6 -o /dev/null http://10.2.0.30/large`}
+  output={`
+200 20
+curl: (28) Operation timed out after 6003 milliseconds with 0 out of 200000 bytes received
+`}
+/>
+
+Read the second line slowly. `out of 200000` means that the headers of the answer arrived, so the connection is fine. `0` means that not one of the large packets did. No other fault looks like this.
+
+With this rule on the gateway, both work again:
+
+```text
+nft add rule ip mangle forward tcp flags syn tcp option maxseg size set 1360
+```
+
+It needs a table `mangle` with a chain `forward` at the hook `forward`. The value 1,360 leaves some room below the 1,406 that would just fit.
+
+### See what others can see
+
+<Terminal
+  command="tcpdump -nn esp"
+  output={`
+IP 192.0.2.10 > 198.51.100.10: ESP(spi=0x00001001,seq=0x1), length 120
+`}
+/>
+
+This was a ping from `10.1.0.20` to `10.2.0.30`. Neither address appears, and neither does the word ICMP.
+
+## When it breaks
+
+<Rows
+  label="Common VPN failures"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['Connected, small things work, large transfers hang', 'MTU, with ICMP blocked', '`ping -M do -s 1472`, then smaller until it answers'],
+    ['IKE succeeds, but no data flows', 'Protocol 50 is blocked, or the address ranges differ on both sides', '`tcpdump -nn "esp or udp port 4500"` on both gateways'],
+    ['IKE fails at once', 'The lists of algorithms have nothing in common, or the secret is wrong', 'The IKE log of the side that answers. It names the reason'],
+    ['The tunnel is up in one direction only', 'No route back', '`ip route get` on the server for the address of the laptop'],
+    ['Names are not found over the VPN, addresses work', 'The question goes to the wrong DNS server', '`resolvectl status` on Linux, `scutil --dns` on macOS'],
+    ['A works with B, B works with C, A cannot reach C', 'Peering is not transitive', 'The route table of A has no entry for C'],
+    ['The tunnel breaks every few hours for a moment', 'The renewal of the keys fails', 'Compare the lifetimes on both sides; the times in the log are regular'],
+    ['WireGuard: no error, no traffic', 'No handshake: wrong key, blocked UDP port, or `AllowedIPs` does not fit', '`wg show`: is there a “latest handshake”?'],
+    ['A private endpoint exists, but traffic uses the public address', 'DNS still gives the public answer', '`dig +short` from inside the network must show a private address'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="A colleague can log in to a server over the VPN, but the session freezes as soon as a long file is shown. What do you suspect, and which two conditions must both be true?">
+A path MTU black hole. The packets may not be fragmented, and the ICMP message that would report the right size is blocked. `ping -M do` with falling sizes proves it.
+</Check>
+
+<Check q="You allowed UDP 500 on the firewall between two IPsec gateways. IKE starts, but no data arrives. What is missing?">
+ESP, which is IP protocol 50 and has no port. If there is a NAT on the way, UDP 4500 is needed as well, because IKE moves there and ESP is carried inside it.
+</Check>
+
+<Check q="Networks A and B are peered, and B and C as well. Why can A not reach C, and what would you build with ten networks?">
+Peering is not transitive. The cloud does not forward traffic from one peering into another. Full connection of ten networks would need 45 links, so a hub such as a transit gateway is the better choice.
+</Check>
+
+<Check q="A manager says: our branches are connected by MPLS, that is a private network, so we need no encryption. What do you answer?">
+MPLS keeps customers apart by labels, but it encrypts nothing. The provider, and anyone who gets into its network, can read the traffic. Use TLS or IPsec on top.
+</Check>
+
+<Check q="With a split tunnel, video calls are fast but internal names cannot be resolved. Where do you look?">
+At the DNS settings that the VPN client makes. Questions for the internal domain must go to the company's DNS server. `resolvectl status` or `scutil --dns` shows which server is asked for which domain.
+</Check>

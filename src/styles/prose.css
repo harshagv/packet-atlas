@@ -669,6 +669,10 @@ main:focus {
   width: 33%;
 }
 
+.rows.four th {
+  width: 25%;
+}
+
 .rows code {
   overflow-wrap: anywhere;
 }
