@@ -10,7 +10,7 @@ Read on 2026-12-22 and 2026-12-23.
 - **Partly read**: only part of it could be reached. The note says which part.
 - **Unavailable**: it could not be opened. Its content was not guessed.
 
-"Lesson" is the one lesson that absorbs the source. Lessons 1 to 8 exist. The others say where the material will go.
+"Lesson" is the one lesson that absorbs the source. Lessons 1 to 15 exist. The others say where the material will go.
 
 ## Main notes
 
@@ -19,7 +19,7 @@ Read on 2026-12-22 and 2026-12-23.
 | `_sources/networking-guide.txt` | Unavailable | All | The folder `_sources/` was not on the machine, and no file with this name was found. Looked for again on 2026-12-23. |
 | `_sources/security-topics.txt` | Unavailable | 16 to 20 | Same. |
 
-These two are the main sources, so this matters. Until they arrive, lessons follow the "must cover" lists in the brief. When they do, this file gets a section-by-section map, and lessons 1 to 8 are checked against them.
+These two are the main sources, so this matters. Until they arrive, lessons follow the "must cover" lists in the brief. When they do, this file gets a section-by-section map, and lessons 1 to 15 are checked against them.
 
 **Open gap: the CIDR examples.** The brief asks for the worked examples in the notes to be tested. Lesson 4 and `tests/unit/cidr.test.ts` use examples of our own instead. Add the ones from the notes when they arrive.
 
@@ -31,7 +31,7 @@ These two are the main sources, so this matters. Until they arrive, lessons foll
 | Medium: what happens when you type a URL (maneesa) | Unavailable | 1 | HTTP 403 to automated reading. |
 | [AWS Mobile Blog: type a URL](https://aws.amazon.com/blogs/mobile/what-happens-when-you-type-a-url-into-your-browser/) | Partly read | 1 | The last part, on the response and rendering, was cut off. Says TCP finds the server. IP does. |
 | Instagram post DcQqJjpyN3C | Unavailable | 1 | The brief says it cannot be opened. A1 is an original drawing. |
-| [AWS: web server vs application server](https://aws.amazon.com/compare/the-difference-between-web-server-and-application-server/) | Read | 9 | Contradicts itself on whether the two are the same. |
+| [AWS: web server vs application server](https://aws.amazon.com/compare/the-difference-between-web-server-and-application-server/) | Read | 9 | Contradicts itself on whether the two are the same. Lesson 9 links to it and says so. |
 | Computer Networking Fundamentals (course named in the notes) | Partly read | 3, 21 | Probably [this iximiuz Labs course](https://labs.iximiuz.com/courses/computer-networking-fundamentals). Only its landing page is open. Please confirm. Lesson 3 was written without it. |
 | Cloudflare: internet protocol | Unavailable | 4 | Taught from RFC 4632, RFC 1918 and RFC 4291. See the note on Cloudflare below. |
 | [AWS: what is CIDR](https://aws.amazon.com/what-is/cidr/) | Read | 4 | Its /23 example is wrong: a /23 is two /24 networks. Leaves out /31 and reserved addresses. Lesson 4 links to it and says so. |
@@ -39,14 +39,14 @@ These two are the main sources, so this matters. Until they arrive, lessons foll
 | Cloudflare: DNS cache poisoning | Unavailable | 8 | Taught from RFC 5452 and RFC 4033. |
 | Cloudflare: DNS over TLS | Unavailable | 8 | Taught from RFC 7858 and RFC 8484. |
 | LinkedIn: DNS post (7113122383904829441) | Partly read | 8 | Guest view. Calls the resolver's own walk "recursive". It is iterative. |
-| Cloudflare: public key encryption, what is SSL, how SSL works, TLS handshake (4 pages) | Unavailable | 10, 11 | |
+| Cloudflare: public key encryption, what is SSL, how SSL works, TLS handshake (4 pages) | Unavailable | 10, 11 | Taught from RFC 5280, RFC 9525, RFC 9846 and tests with OpenSSL. |
 | [TutorialsTeacher: how SSL works](https://www.tutorialsteacher.com/https/how-ssl-works) | Read | 10, 11 | RSA key transport. Lists DSA as encryption. It only signs. |
 | [IBM: how a connection is established](https://www.ibm.com/docs/en/cics-tg-multi/9.2.0?topic=ssl-how-connection-is-established) | Read | 11 | RSA key transport, specific to one Java library. |
 | [DevOpsCube: self-signed certificates](https://devopscube.com/create-self-signed-certificates-openssl/) | Read | 10 | Calls a certificate signed by a private CA "self-signed". Leaves the key unencrypted without saying so. |
 | [dev.to: HTTPS, CORS, CSP](https://dev.to/ahmedatefae/web-security-knowledge-you-must-understand-it-part-i-https-tls-ssl-cors-csp-298l) | Read | 11, 15 | Wrong that CORS protects the server and that CSP stops SQL injection. |
 | LinkedIn: Alex Xu on HTTPS (6927644079627382784) | Partly read | 11 | "Binary code" and RSA key transport. |
 | [ByteByteGo EP124: SSH](https://blog.bytebytego.com/p/ep124-how-does-ssh-work) | Read | 12 | Three layers only. No key exchange or host key check, so those come from RFC 4251 to 4254. |
-| Cloudflare: CDN benefits, static and dynamic caching (2 pages) | Unavailable | 13 | |
+| Cloudflare: CDN benefits, static and dynamic caching (2 pages) | Unavailable | 13 | Taught from RFC 9111 and RFC 5861. |
 | [Palo Alto: layer 3 vs layer 7 firewall](https://www.paloaltonetworks.com/cyberpedia/layer-3-vs-layer-7-firewall) | Partly read | 16 | Says layer 3 firewalls filter ports. Ports are layer 4. Nothing on stateful filtering. |
 | Cloudflare: application layer DDoS | Unavailable | 17 | |
 | Cloudflare: IPsec vs SSL VPN, leaving MPLS, network modernisation (3 pages) | Unavailable | 18 | |
@@ -78,7 +78,13 @@ These two are the main sources, so this matters. Until they arrive, lessons foll
 | Subnets and CIDR | AWS: what is CIDR, notes | Lesson 4. Lesson 5 uses it for longest prefix match. |
 | TCP handshake | how-web-works, AWS blog | Lesson 6. Lesson 1 names it only. |
 | MTU and MSS | notes | Lesson 2 for the idea. Lesson 18 for VPN tunnels. |
-| Head-of-line blocking | none | Lesson 7. Lesson 9 will reuse the animation. |
+| Head-of-line blocking | none | Lesson 7. Lesson 9 reuses the animation. |
+| Certificates and the chain of trust | Cloudflare, TutorialsTeacher, DevOpsCube | Lesson 10. Lesson 11 uses the result. |
+| Cookies | how-web-works | Lesson 9 for how they work. Lesson 15 for the flags. |
+| Idle limits and keep-alive | notes | Lesson 9 for proxies. Lesson 14 for NAT. |
+| TLS termination | none | Lesson 11. Lesson 13 links to it by way of layer 4 and layer 7. |
+| CDN and caching | Cloudflare (2 pages, unavailable) | Lesson 13 |
+| CORS and CSP | dev.to | Lesson 15 |
 | DNS poisoning and private DNS | Cloudflare (2 pages, unavailable) | Lesson 8 |
 | Pod networking | aiengineer.net, freeCodeCamp, ITNext | Lesson 22, built on lesson 21. |
 

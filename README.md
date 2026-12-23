@@ -4,7 +4,7 @@ Networking explained one packet at a time, for software engineers and security e
 
 Site: https://packet-atlas.harshagv.me (not live yet)
 
-**Status:** 8 of 23 lessons are finished.
+**Status:** 15 of 23 lessons are finished.
 
 1. [Journey of a web request](src/content/lessons/web-request.mdx)
 2. [Models and encapsulation](src/content/lessons/layers.mdx)
@@ -14,6 +14,13 @@ Site: https://packet-atlas.harshagv.me (not live yet)
 6. [Ports, sockets and TCP](src/content/lessons/tcp.mdx)
 7. [UDP and QUIC](src/content/lessons/udp-quic.mdx)
 8. [DNS](src/content/lessons/dns.mdx)
+9. [HTTP and web servers](src/content/lessons/http.mdx)
+10. [Cryptography and certificates](src/content/lessons/certificates.mdx), with a [lab](labs/openssl/README.md)
+11. [TLS and HTTPS](src/content/lessons/tls.mdx)
+12. [SSH](src/content/lessons/ssh.mdx)
+13. [Proxies, load balancers and CDN](src/content/lessons/load-balancing.mdx)
+14. [NAT](src/content/lessons/nat.mdx)
+15. [Web security in the browser](src/content/lessons/browser-security.mdx)
 
 ## Run it
 
@@ -52,7 +59,7 @@ The browser tests use your installed Google Chrome.
 | `src/components`, `src/layouts`, `src/pages` | The site around them |
 | `src/data` | Site name, lesson list, glossary |
 | `docs` | [Source coverage](docs/COVERAGE.md), [fact checks](docs/FACT_CHECKS.md), [how to add an animation](docs/ANIMATION_GUIDE.md) |
-| `labs` | Labs you run on your own machine. None yet. |
+| `labs` | [Labs](labs/README.md) you run on your own machine |
 | `tests` | Unit, scene and browser tests |
 
 To rename the project, change [src/data/site.ts](src/data/site.ts).

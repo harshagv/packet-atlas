@@ -9,16 +9,16 @@ Claims in the sources that are wrong, out of date or easy to misread, and what t
 | Claim | What we teach | Primary source | Status |
 | --- | --- | --- | --- |
 | The browser encrypts a session key with the server's RSA key | (EC)DHE agrees on the key. The certificate key only signs. RSA key transport is history. | [RFC 9846](https://www.rfc-editor.org/rfc/rfc9846) section 1.3 (static RSA removed) | Verified 2026-12-23 |
-| Encryption turns data into "binary code" | It turns it into ciphertext | [RFC 4949](https://www.rfc-editor.org/rfc/rfc4949) | To verify, lesson 10 |
+| Encryption turns data into "binary code" | It turns it into ciphertext | [RFC 4949](https://www.rfc-editor.org/rfc/rfc4949) | Verified 2026-12-23 |
 | TCP routes packets | IP routes packets. TCP runs between the two ends. | [RFC 9293](https://www.rfc-editor.org/rfc/rfc9293), [RFC 1812](https://www.rfc-editor.org/rfc/rfc1812) | Verified 2026-12-23 |
 | The certificate is sent next to the ServerHello, in the open | The key share is inside the ServerHello. The certificate follows, encrypted. | RFC 9846 figure 1 | Verified 2026-12-23 |
 | The name is checked against CN or SAN | Only SAN. The CN must not be used. | [RFC 9525](https://www.rfc-editor.org/rfc/rfc9525) | Verified 2026-12-23 |
 | The resolver asks the root, then looks in its cache | Cache first | [RFC 1034](https://www.rfc-editor.org/rfc/rfc1034) section 5.3.3 | Verified 2026-12-23, and seen in a test network |
 | The resolver sends a recursive query to the root | The client's query is recursive. The resolver's are iterative. | RFC 1034 section 4.3.1, [RFC 9499](https://www.rfc-editor.org/rfc/rfc9499) | Verified 2026-12-23 |
-| The leftmost X-Forwarded-For address is the client | It can be forged. Read from the right and skip trusted proxies. | [RFC 7239](https://www.rfc-editor.org/rfc/rfc7239) section 8.1 | Verified 2026-12-23 that the values cannot be trusted. The reading order is still to verify, lesson 13. |
+| The leftmost X-Forwarded-For address is the client | It can be forged. Read from the right and skip trusted proxies. | [RFC 7239](https://www.rfc-editor.org/rfc/rfc7239) section 8.1 | Verified 2026-12-23. nginx reads from the right and skips trusted addresses if [`real_ip_recursive`](https://nginx.org/en/docs/http/ngx_http_realip_module.html) is on. A forged value stayed on the left in the test network. |
 | TCP options are agreed on the final ACK | They are exchanged in the SYN and SYN-ACK | RFC 9293 (MSS), [RFC 7323](https://www.rfc-editor.org/rfc/rfc7323) | Verified 2026-12-23 |
 | Usable hosts are always 2^(32−N) − 2 | /31 has two usable addresses on point-to-point links. /32 is one address. | [RFC 3021](https://www.rfc-editor.org/rfc/rfc3021) | Verified 2026-12-23. The calculator tests cover /31 and /32. |
-| A "classic" load balancer is layer 4 | Say "L4 load balancer". The AWS product of that name does L4 and L7. | AWS documentation | To verify, lesson 13 |
+| A "classic" load balancer is layer 4 | Say "L4 load balancer". The AWS product of that name does L4 and L7. | [AWS documentation](https://docs.aws.amazon.com/elasticloadbalancing/latest/classic/elb-listener-config.html) | Verified 2026-12-23 |
 | MAC addresses are fixed in hardware | They can be changed and are often random | [RFC 9724](https://www.rfc-editor.org/rfc/rfc9724) | Verified 2026-12-23 |
 | A VPN MTU black hole needs ICMP blocked or DF set | It needs both | [RFC 1191](https://www.rfc-editor.org/rfc/rfc1191), [RFC 2923](https://www.rfc-editor.org/rfc/rfc2923) | Verified 2026-12-23 |
 | HSTS is deprecated | It is current and recommended | [RFC 6797](https://www.rfc-editor.org/rfc/rfc6797) | Verified 2026-12-23 |
@@ -44,6 +44,15 @@ Claims in the sources that are wrong, out of date or easy to misread, and what t
 | A resolver is safe if it checks the query ID | It also needs a random source port. DNSSEC is the real fix. | [RFC 5452](https://www.rfc-editor.org/rfc/rfc5452), [RFC 4035](https://www.rfc-editor.org/rfc/rfc4035) |
 | QUIC works everywhere | About 3 to 5% of networks block UDP. Clients need TCP as a fallback. | [RFC 9308](https://www.rfc-editor.org/rfc/rfc9308) |
 | A 0-RTT request is as safe as any other | It can be replayed. Use it only for requests that change nothing. | [RFC 9001](https://www.rfc-editor.org/rfc/rfc9001), [RFC 8470](https://www.rfc-editor.org/rfc/rfc8470) |
+| CORS protects the server | It lets a browser share an answer. The request still arrives. | [Fetch Standard](https://fetch.spec.whatwg.org/#http-cors-protocol), and tested in Chrome on 2026-12-23 |
+| CSP stops SQL injection | It limits what a page may load and run. It does nothing on the server. | [CSP Level 3](https://www.w3.org/TR/CSP3/) |
+| A CSP in a `<meta>` tag is as good as a header | It ignores `frame-ancestors`, `sandbox` and reports | CSP Level 3 |
+| A certificate from a private CA is self-signed | Only the root of that CA is | [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280) |
+| OCSP is how browsers check for revocation | It is being switched off. Let's Encrypt ended it on 6 August 2025. | [Let's Encrypt](https://letsencrypt.org/2024/12/05/ending-ocsp/) |
+| The server's private key can decrypt a capture | Not with forward secrecy, which TLS 1.3 always has with (EC)DHE | RFC 9846 |
+| Agent forwarding is safe because the key stays at home | Others on the remote host with enough rights can use the agent | [ssh_config(5)](https://man.openbsd.org/ssh_config) |
+| One address allows 65,535 connections through NAT | That limit is per destination | [AWS NAT gateway](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html), and seen in the test network |
+| NAT is a firewall | Dropping unknown packets is a side effect | [RFC 4787](https://www.rfc-editor.org/rfc/rfc4787) section 5 separates filtering from mapping |
 
 Other values used in lessons 1 and 8:
 
@@ -64,10 +73,22 @@ Values used in lessons 2 to 7:
 - TCP starts with about ten segments ([RFC 6928](https://www.rfc-editor.org/rfc/rfc6928)). A7 starts with one, so that the doubling can be seen, and says so.
 - QUIC servers send at most three times what they received until the client's address is proven ([RFC 9000](https://www.rfc-editor.org/rfc/rfc9000)).
 
+Values used in lessons 9 to 15, all checked on 2026-12-23:
+
+- Safe and idempotent methods follow RFC 9110 section 9.2. The QUERY method is [RFC 10008](https://www.rfc-editor.org/rfc/rfc10008), June 2026.
+- Idle limits: Node.js 5 seconds plus 1 second of tolerance, AWS Application Load Balancer 60 seconds, nginx 60 seconds towards the application ([Node.js](https://nodejs.org/api/http.html), [AWS](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-load-balancer-attributes.html), [nginx](https://nginx.org/en/docs/http/ngx_http_upstream_module.html)).
+- Let's Encrypt plans 64 days from 10 February 2027 and 45 days from 16 February 2028. The limit for all public CAs is 47 days from 15 March 2029.
+- OpenSSH 10.6 is current. `mlkem768x25519-sha256` is the default key exchange since 10.0, and 10.1 added the warning ([release notes](https://www.openssh.com/releasenotes.html)).
+- NAT idle limits: at least 2 hours 4 minutes for TCP ([RFC 5382](https://www.rfc-editor.org/rfc/rfc5382)) and 2 minutes for UDP (RFC 4787). Linux 432,000 and 30 or 120 seconds. AWS 350 seconds. Azure 4 to 120 minutes for TCP.
+- NAT ports: 55,000 per destination and address on AWS, 64,512 per address on Azure.
+- `Access-Control-Max-Age` defaults to 5 seconds (Fetch Standard).
+- Chrome asks before a public page may reach a local address since version 142 ([Chrome blog](https://developer.chrome.com/blog/local-network-access)).
+
 **Where practice differs from the standard.** RFC 6298 repeats a SYN after 1 second and then doubles the wait: 1, 3, 7 seconds. Lesson 1 and A1 show that. Current Linux repeats the first few at a steady pace. The test network showed 1, 2, 3, 4, 5, 7 and 11 seconds. Lesson 6 says so.
 
 ## How the command output was made
 
-- **Lessons 2 to 7**: The output comes from a private test network in Linux containers, on the addresses shown, run on 2026-12-23 and shortened. The `curl` HTTP/3 check in lesson 7 is a real run against example.com over HTTP/2. No HTTP/3 connection was made, because the `curl` at hand cannot do it.
+- **Lessons 2 to 7**: The output comes from a private test network in Linux containers, on the addresses shown, run on 2026-12-23 and shortened. The `curl` HTTP/3 check in lesson 7 is a real run against example.com over HTTP/2. For lesson 9, a real HTTP/3 request to example.com was made with a `curl` that can do it.
+- **Lessons 9 to 15**: The same kind of private test network, with nginx 1.26, HAProxy 3.0, OpenSSL 3.5, OpenSSH 10.0 and a Linux router with iptables, run on 2026-12-23. Output is shortened. The certificates came from the lab in `labs/openssl`. The browser messages in lesson 15 are from Chrome. The output of the last NAT command, "Which address do others see?", is an example and was not run, and the lesson says so.
 - **Lesson 1**: `curl` output is from real runs against example.com on 2026-12-23, shortened, with public addresses replaced. The `ip route get` output comes from a container with the addresses shown.
 - **Lesson 8**: The machine used for writing sits behind a DNS proxy that intercepts port 53. So the `dig` output comes from a private test network in a container: four BIND 9.20 servers that act as root, `com`, `example.com` and resolver, on the addresses used in A9. It also confirmed the "stale cache" and "name does not exist" cases of A9.
