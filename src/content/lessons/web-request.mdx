@@ -1,0 +1,246 @@
+---
+description: Follow one HTTPS request from the browser through DNS, TCP, TLS, routers and a load balancer to the server, and learn to find the step that failed.
+minutes: 14
+checked: 2026-12-23
+keywords: [url, browser, https, ttfb, rendering, curl, latency, encapsulation, hsts, connection reuse]
+reading:
+  - title: 'RFC 3986: Uniform Resource Identifier'
+    url: https://www.rfc-editor.org/rfc/rfc3986
+    note: The parts of a URL, defined exactly.
+  - title: 'RFC 9110: HTTP Semantics'
+    url: https://www.rfc-editor.org/rfc/rfc9110
+    note: Methods, status codes and headers for every HTTP version.
+  - title: 'RFC 9846: TLS 1.3'
+    url: https://www.rfc-editor.org/rfc/rfc9846
+    note: The current TLS specification, July 2026.
+  - title: 'RFC 6797: HTTP Strict Transport Security'
+    url: https://www.rfc-editor.org/rfc/rfc6797
+    note: How HSTS works, and its first-visit gap.
+  - title: Critical rendering path
+    url: https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/Critical_rendering_path
+    note: MDN on how HTML and CSS become pixels.
+  - title: How web works
+    url: https://github.com/vasanthk/how-web-works
+    note: A long community tour of the same journey. Parts of its TLS and HSTS sections are out of date.
+  - title: What happens when you type a URL into your browser?
+    url: https://aws.amazon.com/blogs/mobile/what-happens-when-you-type-a-url-into-your-browser/
+    note: A short version from the AWS Mobile Blog.
+---
+
+## In one minute
+
+You press Enter and the browser needs three things before it can ask for the page. It needs an address, which DNS provides. It needs a connection, which TCP provides. And it needs privacy and proof of identity, which TLS provides. Only then does it send the request. Each packet crosses many networks on the way, and each device reads only the part meant for it. When a page fails to load, one of these steps failed, and you can find out which.
+
+## Animation
+
+Start with one packet and watch it gain and lose headers. Then switch to the full timeline to see everything that happens around it. When you know the normal case, break it.
+
+<SceneFigure id="A1" />
+
+## How it works
+
+### Read the address
+
+A <Term id="url">URL</Term> packs several instructions into one line:
+
+| Part | In `https://www.example.com:443/shop?item=7#reviews` | Who uses it |
+| --- | --- | --- |
+| Scheme | `https` | The browser, to choose the protocol and default port |
+| Host | `www.example.com` | DNS, TLS and the web server |
+| Port | `443` | TCP. Usually left out, because `https` implies it |
+| Path | `/shop` | The server |
+| Query | `item=7` | The server |
+| Fragment | `reviews` | Only the browser. It is never sent |
+
+Next the browser looks for a reason not to use the network at all. It may have the page in its cache, or an open connection to that host. If the site has set <Term id="hsts">HSTS</Term>, the browser changes `http` to `https` by itself, before anything is sent.
+
+### Find the server
+
+If the browser needs an address, it checks its own DNS cache and then asks the operating system, which checks the hosts file and its own cache. If nobody knows, the system asks a <Term id="resolver">recursive resolver</Term>. The [DNS lesson](/lessons/dns/) follows that question all the way.
+
+### Get the packet out of the building
+
+Now the computer has an IP address and one decision to make: is it on my own network? It compares the address with its routing table. A public website is not local, so the packet goes to the <Term id="gateway">default gateway</Term>, which is normally your router.
+
+To hand a packet to the router, the computer needs the router's <Term id="mac">MAC address</Term>. It gets that with <Term id="arp">ARP</Term>, by asking the local network "who has 192.168.1.1?". Think of the IP address as the address on a letter, and the MAC address as the name of the next courier. The letter keeps its address. The courier changes at every stop.
+
+### Connect, then protect
+
+TCP opens a connection with a three-message <Term id="handshake">handshake</Term>: SYN, SYN-ACK, ACK. TLS then sets up encryption. In TLS 1.3 the two sides swap key shares in their first messages, so both can work out the same secret without sending it. Everything the server sends after its first message is encrypted, including its <Term id="certificate">certificate</Term>.
+
+The certificate answers one question: is this really `www.example.com`? The browser checks that the name matches, that the dates are valid, and that the signature leads to an authority it trusts.
+
+<Note title="HTTP/3 joins two of these steps">
+HTTP/3 runs over QUIC, which uses UDP. It sets up the connection and the encryption together, so it needs one round trip where TCP and TLS 1.3 need two. Everything else in this lesson still applies.
+</Note>
+
+### Ask and answer
+
+The browser sends a request: a method such as `GET`, a path, and headers. It rarely reaches your code directly. A typical path has four stops, and any of the first three can answer or fail before your code runs:
+
+1. A <Term id="cdn">CDN</Term> close to the user, which may already have a copy.
+2. A <Term id="load-balancer">load balancer</Term>, which chooses a healthy server.
+3. A web server or proxy, which serves files and passes the rest on.
+4. Your application, which may call a database or other services.
+
+### Draw the page
+
+The browser starts to work before the whole page has arrived:
+
+1. HTML becomes the <Term id="dom">DOM</Term>, a tree of elements.
+2. CSS becomes the <Term id="cssom">CSSOM</Term>, a tree of style rules.
+3. The two combine into a render tree, which holds only what will be visible.
+4. Layout works out the size and position of every box.
+5. Paint fills in the pixels.
+
+Along the way the browser finds images, fonts, scripts and stylesheets, and requests those too. Requests to the same host reuse the open connection. They skip DNS, TCP and TLS, and cost one <Term id="rtt">round trip</Term> each.
+
+## For software engineers
+
+**Count round trips before you buy bandwidth.** A new HTTPS connection costs one round trip for TCP and one for TLS before the request leaves. If DNS is not cached, add another. With 40 ms to the server, that is about 120 ms before your code sees anything.
+
+**Reuse connections in your own code.** Browsers do it for you. Many HTTP clients do it only if you share one client or session object. If you create a new client for every call, you pay for the handshakes every time.
+
+**Set a timeout for each phase.** Connecting should take well under a second. Waiting for a slow report may take thirty. One large timeout for both hides a dead server behind a slow one.
+
+**Know where TLS ends.** Behind a layer 7 load balancer, your application sees the balancer's address, not the user's. The user's address arrives in a header such as `X-Forwarded-For`. Clients can send that header too, so trust only the part your own proxies added.
+
+**Help the browser draw early.** A stylesheet blocks drawing until it arrives. A plain `<script>` tag in the head stops the HTML parser. Keep critical CSS small, and add `defer` to scripts that can wait.
+
+**Keep secrets out of URLs.** TLS hides the path and query on the network. They still end up in browser history, server logs and analytics.
+
+## For security engineers
+
+Every step in the journey trusts something. That is where attackers push.
+
+<Rows
+  label="Attacks along the path of a web request"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['False DNS answer: the user is sent to the wrong address', 'Answers that differ from the authoritative server; certificate errors on a site that was fine yesterday', 'HTTPS with HSTS, so a wrong server cannot pass as yours; DNSSEC; registrar account with strong MFA'],
+    ['ARP spoofing: someone on the local network poses as the router', 'One MAC address claims several IP addresses; sudden ARP replies nobody asked for', 'Dynamic ARP inspection on switches; TLS everywhere, so the traffic is useless to them'],
+    ['TLS stripping: a man in the middle keeps the user on plain `http`', 'Login or cookie traffic on port 80', 'HSTS with a long `max-age`; preload for important domains; cookies marked `Secure`'],
+    ['A false but valid certificate for your domain', 'An unexpected entry in the public Certificate Transparency logs', 'CAA records that name your certificate authority; alerts on new certificates'],
+    ['Going around the CDN or WAF, straight to the origin server', 'Requests in origin logs from addresses that are not your CDN', 'Accept only the CDN at the origin firewall, or require mutual TLS from it'],
+    ['Forged `X-Forwarded-For` to dodge rate limits or allow lists', 'Private or impossible addresses at the left end of the header', 'Read the list from the right, skip your own trusted proxies, use the first address that is left'],
+  ]}
+/>
+
+<Note title="What someone on the path still sees">
+HTTPS hides the path, the headers and the content. An observer still sees both IP addresses, the timing and the size of the traffic, and usually the server name, because SNI is sent in the clear. Plain DNS shows the name as well. Encrypted Client Hello (RFC 9849, March 2026) can hide the SNI where both sides support it.
+</Note>
+
+**HSTS has a first-visit gap.** The browser learns the rule from a response header, and it ignores that header on plain `http`. Until the first good HTTPS visit, the user is not protected. The browser preload list closes the gap. Be careful with it, because getting a domain off the list is slow.
+
+## Try it
+
+These commands are safe to run. The output below is from real runs on 2026-12-23, shortened. Public addresses are replaced with documentation ones, so yours will differ.
+
+### See every step at once
+
+<Terminal
+  command="curl -v https://example.com -o /dev/null"
+  output={`
+* Host example.com:443 was resolved.
+* IPv4: 203.0.113.10
+*   Trying 203.0.113.10:443...
+* ALPN: curl offers h2,http/1.1
+* SSL connection using TLSv1.3 / AEAD-CHACHA20-POLY1305-SHA256
+* ALPN: server accepted h2
+*  subject: CN=example.com
+*  expire date: Feb 22 23:53:08 2027 GMT
+*  subjectAltName: host "example.com" matched cert's "example.com"
+*  SSL certificate verify ok.
+> GET / HTTP/2
+> Host: example.com
+< HTTP/2 200
+< content-type: text/html; charset=utf-8
+< age: 1534
+< cf-cache-status: HIT
+`}
+/>
+
+Read it from top to bottom and you see the timeline: name, connection, TLS, certificate, request, answer. Lines with `>` were sent and lines with `<` were received. The last two lines say that a CDN answered from a copy that was 1534 seconds old. The request never reached the origin server.
+
+### Measure each step
+
+<Terminal
+  command={`curl -s -o /dev/null -w 'DNS   %{time_namelookup}\\nTCP   %{time_connect}\\nTLS   %{time_appconnect}\\nFirst %{time_starttransfer}\\nTotal %{time_total}\\n' https://example.com`}
+  output={`
+DNS   0.002174
+TCP   0.030191
+TLS   0.067393
+First 0.100732
+Total 0.100873
+`}
+/>
+
+Each number is the time since the start, in seconds. Subtract to get one step. Here TCP took 28 ms, TLS took 37 ms, and the wait for the first byte took 33 ms. All three are about one round trip, so this server did almost no work. If only the last gap is large, look at the application, not the network.
+
+### Prove that connections are reused
+
+<Terminal
+  command={`curl -s -o /dev/null -o /dev/null -w '%{num_connects} new, %{time_total} s\\n' https://example.com https://example.com`}
+  output={`
+1 new, 0.102986 s
+0 new, 0.033643 s
+`}
+/>
+
+The second request opened no new connection and took a third of the time.
+
+### See your first hop
+
+<Terminal
+  command="ip route get 203.0.113.10"
+  os="Linux. On macOS use: route -n get 203.0.113.10"
+  output={`
+203.0.113.10 via 192.168.1.1 dev wlan0 src 192.168.1.20 uid 1000
+    cache
+`}
+/>
+
+`via` is the gateway. The packet goes there first, even though its destination is `203.0.113.10`. If there is no `via`, the destination is on your own network.
+
+## When it breaks
+
+Work in the order of the timeline. The error message usually tells you how far the request got.
+
+<Rows
+  label="Common failures of a web request"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['`Could not resolve host` (curl exit code 6)', 'The name does not exist, or no resolver answers', '`dig www.example.com`: NXDOMAIN means the name is wrong, a timeout means the resolver is out of reach'],
+    ['Connection times out (28)', 'A firewall or security group drops the packets, or there is no route', '`nc -vz www.example.com 443` hangs as well. No reply of any kind means the packets are dropped'],
+    ['Connection refused (7)', 'The machine is there, but nothing listens on that port', '`ss -ltn` on the server shows no listener on the port'],
+    ['Certificate error (60)', 'Expired, wrong name, or a missing intermediate certificate', '`openssl s_client -connect www.example.com:443 -servername www.example.com` prints the chain and the reason'],
+    ['502 Bad Gateway', 'The proxy reached a backend but got a broken answer, often because the app restarted', '`curl -v` against the backend from the proxy host'],
+    ['503 Service Unavailable', 'No healthy backend, or the server is overloaded', 'The health check page or target list of the load balancer'],
+    ['504 Gateway Timeout', 'The backend is slower than the proxy is willing to wait', 'Compare the time in the `curl -w` output with the timeout set on the proxy'],
+    ['It works, but slowly', 'Look for the largest gap between two steps', 'The `curl -w` command from the section above'],
+  ]}
+/>
+
+**A ping does not settle it.** Ping uses ICMP and tells you the machine is reachable. It says nothing about port 443. Many networks block ping and allow HTTPS, and others do the opposite.
+
+## Check yourself
+
+<Check q="A user cannot load your site. Your server logs show no trace of them. Which steps can you rule out?">
+You can rule out your application, because the request never got there. DNS, routing, a firewall, TCP and TLS are all still possible, and so is a CDN or load balancer in front of you. Ask for the exact error or the output of `curl -v`.
+</Check>
+
+<Check q="Which addresses change on the way from the laptop to the load balancer, and which stay the same?">
+The MAC addresses change on every link. The destination IP address stays the same all the way. The source IP address changes once here, at the home router, because of NAT.
+</Check>
+
+<Check q="Your API is 80 ms away. The first call takes 330 ms and the next takes 85 ms. Your handler needs 5 ms. Is that normal?">
+Yes. The first call paid for DNS, TCP, TLS and the request itself, at about 80 ms each. The second reused the connection and paid for one round trip plus your 5 ms.
+</Check>
+
+<Check q="A colleague says that nobody at the coffee shop can see which sites they visit, because everything uses HTTPS. Are they right?">
+Not quite. The content is hidden. The server name normally is not, because it appears in plain DNS and in the SNI field, and the IP addresses are visible too.
+</Check>
+
+<Check q="Why does the browser say that a connection timed out in one case and was refused in another?">
+Refused means that something answered with a reset: the machine is up and nothing listens on that port, or a firewall chose to reject. Timed out means that nothing answered at all. That usually points to a firewall that drops packets, or to a routing problem.
+</Check>

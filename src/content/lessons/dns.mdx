@@ -1,0 +1,276 @@
+---
+description: How a name becomes an IP address, step by step. Resolvers, referrals, TTL and negative caching, record types, DNSSEC, DoT and DoH, and how to debug with dig.
+minutes: 18
+checked: 2026-12-23
+keywords: [domain, nameserver, dig, ttl, nxdomain, cname, route 53, ndots, dnssec, doh, dot, resolver, propagation]
+reading:
+  - title: 'RFC 1034: Domain Names, Concepts and Facilities'
+    url: https://www.rfc-editor.org/rfc/rfc1034
+    note: The original design. Old, readable and still in force.
+  - title: 'RFC 9499: DNS Terminology'
+    url: https://www.rfc-editor.org/rfc/rfc9499
+    note: What each DNS word means, and where people disagree.
+  - title: 'RFC 2308: Negative Caching of DNS Queries'
+    url: https://www.rfc-editor.org/rfc/rfc2308
+    note: Why a new name can stay missing for a while.
+  - title: 'RFC 5452: Making DNS More Resilient against Forged Answers'
+    url: https://www.rfc-editor.org/rfc/rfc5452
+    note: How random ports and IDs slow down cache poisoning.
+  - title: 'RFC 4033: DNS Security Introduction and Requirements'
+    url: https://www.rfc-editor.org/rfc/rfc4033
+    note: What DNSSEC promises, and what it does not.
+  - title: What is Amazon Route 53?
+    url: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/welcome-dns-service.html
+    note: One vendor's DNS service, including alias records and routing policies.
+  - title: DNS for Services and Pods
+    url: https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/
+    note: Where the search list and ndots:5 in a pod come from.
+  - title: What is DNS cache poisoning?
+    url: https://www.cloudflare.com/learning/dns/dns-cache-poisoning/
+    note: Cloudflare Learning Center.
+  - title: DNS over TLS vs. DNS over HTTPS
+    url: https://www.cloudflare.com/learning/dns/dns-over-tls/
+    note: Cloudflare Learning Center.
+---
+
+## In one minute
+
+People use names and networks use numbers. DNS turns `www.example.com` into an IP address. Your device asks one server, the recursive resolver. The resolver checks its cache first. If the answer is not there, it asks the root, then the servers for `com`, then the servers for `example.com`. Every answer carries a time limit, and until that runs out it can be reused without asking again. That is why DNS is fast, and also why a change takes time to reach everyone.
+
+## Animation
+
+Watch who asks and who only points. The resolver does all the walking. The other servers each answer one question.
+
+<SceneFigure id="A9" />
+
+## How it works
+
+### A tree of names
+
+Read a name from right to left. Each dot is a step down a tree, and each level can be handed to a different owner.
+
+| Level | In `www.example.com.` | Who runs it |
+| --- | --- | --- |
+| Root | the dot at the end, usually left out | 13 named root servers, `a` to `m`, each present in many places |
+| <Term id="tld">Top-level domain</Term> | `com` | A registry |
+| Domain | `example.com` | You, once you have registered it |
+| Host | `www.example.com` | You |
+
+The part that one owner manages is called a <Term id="zone">zone</Term>. Handing a part of the tree to someone else is called delegation. It is done with NS records.
+
+### Four roles
+
+| Role | What it does | An everyday picture |
+| --- | --- | --- |
+| <Term id="stub-resolver">Stub resolver</Term> | Sits in your operating system. Passes questions on and waits | You, at the library desk |
+| <Term id="resolver">Recursive resolver</Term> | Finds the answer and remembers it | The librarian who goes looking |
+| Root and TLD servers | Point to the next server | Signs at the end of each aisle |
+| <Term id="authoritative">Authoritative server</Term> | Holds the real records | The book |
+
+### Two kinds of question
+
+Your device sends a <Term id="recursive">recursive query</Term>: find this for me. The resolver sends <Term id="iterative">iterative queries</Term>: tell me what you know. Root and TLD servers only answer the second kind. They reply with a <Term id="referral">referral</Term>, which means "I don't know, but these servers are closer".
+
+DNS normally uses UDP port 53, because one small question and one small answer do not need a connection. If an answer is too large, the server marks it as cut short and the client asks again over TCP. Every DNS server has to support both, so a firewall that allows only UDP will cause odd failures.
+
+### Record types
+
+| Type | Holds | Example value |
+| --- | --- | --- |
+| A | IPv4 address | `203.0.113.10` |
+| AAAA | IPv6 address | `2001:db8::10` |
+| CNAME | Another name to look up instead | `shop.example.net.` |
+| NS | The servers responsible for a zone | `ns1.example.com.` |
+| MX | Mail servers, lowest number first | `10 mail.example.com.` |
+| TXT | Free text, used for SPF, DKIM and proof of ownership | `"v=spf1 -all"` |
+| SOA | Facts about the zone, including the negative caching time | see below |
+| PTR | The name for an address (reverse lookup) | `www.example.com.` |
+| CAA | Which authorities may issue certificates | `0 issue "ca.example.net"` |
+| SRV | Host and port of a service | `0 5 5060 sip.example.com.` |
+| HTTPS | Connection hints for browsers | `1 . alpn="h3,h2"` |
+
+**A CNAME has to be alone.** If a name has a CNAME, it cannot have other records. The top of your zone, `example.com` itself, must have SOA and NS records. So it cannot have a CNAME. This is the "CNAME at the apex" problem. DNS providers solve it by looking up the target themselves and answering with an A record. They call this ALIAS, ANAME or CNAME flattening.
+
+### Time to live
+
+The owner sets a <Term id="ttl-dns">TTL</Term> on every record. A cache counts it down and drops the record at zero. There is no "propagation" that pushes your change around the world. Old answers simply expire, each cache in its own time.
+
+A "no" is cached as well. When a name does not exist, the reply carries the zone's <Term id="soa">SOA record</Term>. The "no" may be kept for the SOA's own TTL or the last number inside it, whichever is lower. This is <Term id="negative-caching">negative caching</Term>.
+
+To move a service without surprises:
+
+1. Lower the TTL, for example from 86400 to 300.
+2. Wait until the old TTL has passed. Until then, some caches still hold the long version.
+3. Change the address. Keep the old server running.
+4. When traffic to the old server stops, switch it off and raise the TTL again.
+
+### Different answers for different people
+
+An authoritative server may choose its answer. With <Term id="split-horizon">split-horizon DNS</Term>, staff inside the network get a private address and everyone else gets a public one. Managed DNS services add routing rules on top.
+
+<Note title="Vendor example: Amazon Route 53, checked on 2026-12-23">
+Route 53 calls these routing policies. Weighted sends a share of the answers to each target, which suits a gradual rollout. Latency picks the AWS Region with the lowest delay for the user. Geolocation decides by where the user is, which helps with legal rules. Failover returns a second address when a health check fails. An alias record works at the apex. Alias is a Route 53 feature and not a DNS record type.
+</Note>
+
+These rules act on the answer, not on the traffic. A cached answer keeps its choice until the TTL runs out. The server also usually sees the resolver's address and not the user's, so "near the user" is a guess.
+
+## For software engineers
+
+**Your program may have its own DNS cache.** Some runtimes, connection pools and proxies keep an address for longer than the TTL, and a few keep it until they restart. If one service ignores a DNS change, look there first.
+
+**In Kubernetes, watch `ndots:5`.** A pod's resolver treats a name with fewer than five dots as possibly incomplete. It tries the cluster suffixes first:
+
+1. `api.example.com.default.svc.cluster.local`
+2. `api.example.com.svc.cluster.local`
+3. `api.example.com.cluster.local`
+4. `api.example.com`
+
+That is three wasted lookups, and usually twice that, because IPv4 and IPv6 are asked separately. For names outside the cluster, write a dot at the end (`api.example.com.`) or lower <Term id="ndots">ndots</Term> for that pod. Plain Linux uses 1, so the problem appears only once you move into a cluster.
+
+**Do not test a name before you create it.** The failed lookup plants a cached "no" in your resolver, and then the new name seems not to work.
+
+**Treat DNS as a dependency that can fail.** Retry with a pause, keep connections open, and put lookup time on a graph.
+
+## For security engineers
+
+Plain DNS has no signature and no encryption. Whoever answers first with the right numbers is believed.
+
+<Rows
+  label="Attacks on DNS"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['Cache poisoning: a forged reply reaches the resolver before the real one', 'Bursts of replies with wrong IDs; a cached answer that differs from the authoritative one', 'Random source ports and query IDs, DNSSEC validation, and a resolver that serves only your own users'],
+    ['Domain takeover through the registrar account', 'NS records that change without a ticket', 'Strong MFA at the registrar, registry lock, alerts on NS changes'],
+    ['Subdomain takeover: a CNAME points to a cloud resource you deleted, and someone else claims it', 'CNAME targets that return NXDOMAIN or a "no such site" page', 'Delete the DNS record before the resource; scan your zones for dangling names'],
+    ['Data leaving over DNS: secrets hidden in the names being looked up', 'Long random labels, thousands of unique names under one domain, many TXT queries', 'Allow DNS only through your own resolver, log queries, alert on odd volumes'],
+    ['Amplification: small forged queries make your server send large replies to a victim', 'Outgoing DNS traffic far above incoming; many queries for large records', 'Never run an open resolver; use response rate limiting; filter spoofed source addresses at the edge'],
+  ]}
+/>
+
+### How poisoning is stopped
+
+A resolver accepts a reply only if it matches the question it sent. The attacker cannot see the question and has to guess. The query ID gives 65,536 possibilities, which is too few. If the resolver also picks a random source port, the attacker has to guess both at once, and that takes billions of tries on average. Random ports make forgery unlikely. They do not make it impossible.
+
+<Term id="dnssec">DNSSEC</Term> solves it properly. The zone owner signs the records, and each parent zone vouches for the key of its child, up to the root. A resolver that validates will reject a forged answer, no matter how well it was guessed. DNSSEC proves that an answer is real. It does not hide the question or the answer.
+
+### Who can see the question
+
+| | Plain DNS | DNS over TLS (DoT) | DNS over HTTPS (DoH) |
+| --- | --- | --- | --- |
+| Port | 53 | 853 | 443 |
+| Someone on the path sees the name | Yes | No | No |
+| Someone on the path can tell it is DNS | Yes | Yes, by the port | Not easily |
+| Easy for a company to manage | Yes | Yes | Harder, so set it by policy |
+
+Both encrypt only the stretch between you and the resolver, and the resolver still sees everything. Choosing DoT or DoH means choosing whom you trust with your lookups. In a company network, decide which resolver devices must use, set it through device management, and watch for others.
+
+## Try it
+
+`dig` shows the raw answer. It comes with macOS. On Debian and Ubuntu it is in the `bind9-dnsutils` package. The output here comes from a private test network that uses documentation addresses, run on 2026-12-23. Your addresses, times and servers will differ.
+
+### Ask your resolver
+
+<Terminal
+  command="dig www.example.com"
+  output={`
+;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 8964
+;; flags: qr rd ra; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1
+
+;; QUESTION SECTION:
+;www.example.com.		IN	A
+
+;; ANSWER SECTION:
+www.example.com.	300	IN	A	203.0.113.10
+
+;; Query time: 4 msec
+;; SERVER: 192.0.2.53#53(192.0.2.53) (UDP)
+`}
+/>
+
+Look at three things. The status is `NOERROR`. The number `300` is the TTL. `SERVER` shows who answered. Among the flags, `rd` means you asked for recursion and `ra` means the server offers it. There is no `aa`, so this answer did not come from the authoritative server.
+
+Run it again after five seconds and the TTL has dropped:
+
+<Terminal
+  command="dig +noall +answer www.example.com"
+  output={`
+www.example.com.	295	IN	A	203.0.113.10
+`}
+/>
+
+### Walk the tree yourself
+
+<Terminal
+  command="dig +trace +nodnssec www.example.com"
+  output={`
+.			518391	IN	NS	a.root-servers.net.
+;; Received 103 bytes from 192.0.2.53#53(192.0.2.53) in 0 ms
+
+com.			172800	IN	NS	a.gtld-servers.net.
+;; Received 104 bytes from 198.51.100.1#53(a.root-servers.net) in 0 ms
+
+example.com.		172800	IN	NS	ns1.example.com.
+;; Received 106 bytes from 198.51.100.2#53(a.gtld-servers.net) in 0 ms
+
+www.example.com.	300	IN	A	203.0.113.10
+;; Received 122 bytes from 198.51.100.3#53(ns1.example.com) in 0 ms
+`}
+/>
+
+This is the animation as text. `dig` plays the part of the resolver and asks each level in turn. On the real internet you will see 13 servers for the root and 13 for `com`. If this command times out while normal lookups work, your network probably sends all DNS through its own resolver. That is common on company networks and VPNs.
+
+### See a "no" with its time limit
+
+<Terminal
+  command="dig wwww.example.com"
+  output={`
+;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 43032
+;; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1
+
+;; AUTHORITY SECTION:
+example.com.		300	IN	SOA	ns1.example.com. admin.example.com. 1 7200 3600 1209600 300
+`}
+/>
+
+`NXDOMAIN` means the name does not exist at all. `NOERROR` with zero answers is different: the name exists, but has no record of the type you asked for. The `300` after `example.com.` is how long this resolver may keep saying no.
+
+## When it breaks
+
+Ask two servers the same question, your resolver and the authoritative one. The difference tells you where the problem is.
+
+<Rows
+  label="Common DNS failures"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['Some users reach the old address after a change', 'Their resolver still has the old answer', '`dig www.example.com` shows the old address and a falling TTL, while `dig @ns1.example.com www.example.com` shows the new one'],
+    ['A name you just created does not work', 'A cached "no" from an earlier test', '`dig` says NXDOMAIN, but the authoritative server gives an address'],
+    ['Lookups sometimes take five seconds on Linux', 'A query or its reply was lost, and the resolver waited for its default timeout', '`sudo tcpdump -ni any port 53` shows the same question twice, five seconds apart'],
+    ['SERVFAIL for one domain only', 'DNSSEC validation failed, or its servers do not respond', '`dig +cd www.example.com` skips validation. If that works, the signatures are the problem'],
+    ['Small answers work, large ones fail', 'A firewall blocks DNS over TCP, or drops large UDP packets', '`dig +tcp www.example.com` times out'],
+    ['It works on your laptop but not in a container', 'A different resolver or search list', '`cat /etc/resolv.conf` in both places'],
+    ['A private service resolves to its public address', 'The query went to a public resolver and not the internal one', 'The `SERVER` line at the end of the `dig` output'],
+    ['`dig` works, the application does not', '`dig` skips the hosts file and the system cache', '`getent hosts www.example.com` on Linux asks the way applications do'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="Does the recursive resolver contact the root server for every lookup?">
+No. It checks its cache first, and it keeps the list of servers for `com` for two days. A busy resolver rarely needs the root.
+</Check>
+
+<Check q="You change an A record that had a TTL of 3600. When is it safe to switch the old server off?">
+Not before an hour has passed since the change, because a resolver may have cached the old answer one second before it. Some clients keep addresses even longer, so check that traffic to the old server has really stopped.
+</Check>
+
+<Check q="Why can example.com not be a CNAME to your load balancer?">
+A name with a CNAME cannot have any other records, and the top of a zone must have SOA and NS records. Use your provider's alias or flattening feature, or an A record.
+</Check>
+
+<Check q="Your company turns on DNS over HTTPS to its own resolver. Does that stop forged answers?">
+It stops anyone between the device and the resolver from reading or changing the answers. It does not protect the resolver's own lookups. For that, the resolver has to validate DNSSEC, and the domain has to be signed.
+</Check>
+
+<Check q="A pod looks up api.example.com with ndots:5. What is the first name it asks for?">
+`api.example.com` with the first search suffix added, for example `api.example.com.default.svc.cluster.local`. The name has two dots, which is fewer than five, so the search list comes first.
+</Check>
