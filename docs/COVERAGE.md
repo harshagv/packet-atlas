@@ -1,0 +1,79 @@
+# Source coverage
+
+Where each source goes, and what was wrong or missing in it. Sources were used for facts and coverage only. No wording, structure or image was copied.
+
+Read on 2026-12-22 and 2026-12-23.
+
+**Status words**
+
+- **Read**: the whole page was read.
+- **Partly read**: only part of it could be reached. The note says which part.
+- **Unavailable**: it could not be opened. Its content was not guessed.
+
+"Lesson" is the one lesson that absorbs the source. Lessons 1 and 8 exist. The others say where the material will go.
+
+## Main notes
+
+| Source | Status | Lesson | Notes |
+| --- | --- | --- | --- |
+| `_sources/networking-guide.txt` | Unavailable | All | The folder `_sources/` was not on the machine, and no file with this name was found. |
+| `_sources/security-topics.txt` | Unavailable | 16 to 20 | Same. |
+
+These two are the main sources, so this matters. Until they arrive, lessons follow the "must cover" lists in the brief. When they do, this file gets a section-by-section map, and lessons 1 and 8 are checked against them again. The CIDR examples from the notes are needed for lesson 4 and its tests.
+
+## Links
+
+| Source | Status | Lesson | Notes |
+| --- | --- | --- | --- |
+| [how-web-works](https://github.com/vasanthk/how-web-works) | Read | 1, 2, 9 | Out of date on RSA key transport, HSTS and SPDY. |
+| Medium: what happens when you type a URL (maneesa) | Unavailable | 1 | HTTP 403 to automated reading. |
+| [AWS Mobile Blog: type a URL](https://aws.amazon.com/blogs/mobile/what-happens-when-you-type-a-url-into-your-browser/) | Partly read | 1 | The last part, on the response and rendering, was cut off. Says TCP finds the server. IP does. |
+| Instagram post DcQqJjpyN3C | Unavailable | 1 | The brief says it cannot be opened. A1 is an original drawing. |
+| [AWS: web server vs application server](https://aws.amazon.com/compare/the-difference-between-web-server-and-application-server/) | Read | 9 | Contradicts itself on whether the two are the same. |
+| Computer Networking Fundamentals (course named in the notes) | Partly read | 3, 21 | Probably [this iximiuz Labs course](https://labs.iximiuz.com/courses/computer-networking-fundamentals). Only its landing page is open. Please confirm. |
+| Cloudflare: internet protocol | Unavailable | 4 | See the note on Cloudflare below. |
+| [AWS: what is CIDR](https://aws.amazon.com/what-is/cidr/) | Read | 4 | Its /23 example is wrong: a /23 is two /24 networks. Leaves out /31 and reserved addresses. |
+| [Amazon Route 53 guide](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/welcome-dns-service.html) | Read | 8 | Good walk from root to authoritative. Does not say that the cache is checked first. |
+| Cloudflare: DNS cache poisoning | Unavailable | 8 | Taught from RFC 5452 and RFC 4033. |
+| Cloudflare: DNS over TLS | Unavailable | 8 | Taught from RFC 7858 and RFC 8484. |
+| LinkedIn: DNS post (7113122383904829441) | Partly read | 8 | Guest view. Calls the resolver's own walk "recursive". It is iterative. |
+| Cloudflare: public key encryption, what is SSL, how SSL works, TLS handshake (4 pages) | Unavailable | 10, 11 | |
+| [TutorialsTeacher: how SSL works](https://www.tutorialsteacher.com/https/how-ssl-works) | Read | 10, 11 | RSA key transport. Lists DSA as encryption. It only signs. |
+| [IBM: how a connection is established](https://www.ibm.com/docs/en/cics-tg-multi/9.2.0?topic=ssl-how-connection-is-established) | Read | 11 | RSA key transport, specific to one Java library. |
+| [DevOpsCube: self-signed certificates](https://devopscube.com/create-self-signed-certificates-openssl/) | Read | 10 | Calls a certificate signed by a private CA "self-signed". Leaves the key unencrypted without saying so. |
+| [dev.to: HTTPS, CORS, CSP](https://dev.to/ahmedatefae/web-security-knowledge-you-must-understand-it-part-i-https-tls-ssl-cors-csp-298l) | Read | 11, 15 | Wrong that CORS protects the server and that CSP stops SQL injection. |
+| LinkedIn: Alex Xu on HTTPS (6927644079627382784) | Partly read | 11 | "Binary code" and RSA key transport. |
+| [ByteByteGo EP124: SSH](https://blog.bytebytego.com/p/ep124-how-does-ssh-work) | Read | 12 | Three layers only. No key exchange or host key check, so those come from RFC 4251 to 4254. |
+| Cloudflare: CDN benefits, static and dynamic caching (2 pages) | Unavailable | 13 | |
+| [Palo Alto: layer 3 vs layer 7 firewall](https://www.paloaltonetworks.com/cyberpedia/layer-3-vs-layer-7-firewall) | Partly read | 16 | Says layer 3 firewalls filter ports. Ports are layer 4. Nothing on stateful filtering. |
+| Cloudflare: application layer DDoS | Unavailable | 17 | |
+| Cloudflare: IPsec vs SSL VPN, leaving MPLS, network modernisation (3 pages) | Unavailable | 18 | |
+| Cloudflare: Zero Trust, SDP, browser isolation (3 pages) | Unavailable | 19 | |
+| Cloudflare: DMARC/DKIM/SPF, attachments, phishing, spam (4 pages) | Unavailable | 20 | |
+| [aiengineer.net: pod networking from scratch](https://aiengineer.net/tech/kubernetes/kubernetes-pod-networking-from-scratch) | Partly read | 21, 22 | Useful order: namespace, veth, bridge, tunnel. kube-proxy part covers only iptables and IPVS. |
+| [freeCodeCamp: Kubernetes networking](https://www.freecodecamp.org/news/kubernetes-networking-tutorial-for-developers) | Partly read | 22 | Ingress NGINX as the default, Endpoints instead of EndpointSlices, a NetworkPolicy without DNS egress. |
+| ITNext: Kubernetes networking maze | Unavailable | 22 | HTTP 403 to automated reading. |
+
+**Cloudflare.** All 20 listed pages refused automated reading with HTTP 403. The block was respected. The topics are covered from RFCs and other primary sources, and the pages can still be linked for readers. To have them checked for coverage, paste their text into `_sources/`.
+
+## Primary sources from section 7 of the brief
+
+| Source | Status | Used for |
+| --- | --- | --- |
+| [Kubernetes blog: IPVS removal](https://kubernetes.io/blog/2026/11/16/ipvs-removal/) | Read | 22 |
+| [Kubernetes blog: Ingress NGINX retirement](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/) | Read | 22 |
+| [Let's Encrypt: certificate lifetimes](https://letsencrypt.org/docs/cert-lifetimes/) | Read | 10 |
+
+## One home for each concept
+
+| Concept | Appears in | Home |
+| --- | --- | --- |
+| Typing a URL | how-web-works, Medium, AWS blog, Instagram | Lesson 1 |
+| DNS resolution | how-web-works, AWS blog, Route 53, LinkedIn | Lesson 8. Lesson 1 links to it. |
+| TLS handshake | how-web-works, Cloudflare, TutorialsTeacher, IBM, dev.to, LinkedIn | Lesson 11. Lesson 1 names the steps only. |
+| ARP | how-web-works, course | Lesson 3. Lesson 1 mentions it. |
+| Pod networking | aiengineer.net, freeCodeCamp, ITNext | Lesson 22, built on lesson 21. |
+
+## Images lost from the notes
+
+The layer diagram, subnetting, DNS and two troubleshooting toolkits were images and are gone. The replacements are original: A1 for the layers, A9 for DNS, A4 for subnetting, and lesson 23 for troubleshooting.
