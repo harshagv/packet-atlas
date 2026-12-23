@@ -12,6 +12,7 @@ function checkHeaders(where: string, headers: Headers, say: (text: string) => vo
     if ((header.line?.length ?? 0) > 7) say(`${where}: "${header.line}" is over 7 characters`);
     if ((header.tag?.length ?? 0) > 7) say(`${where}: "${header.tag}" is over 7 characters`);
     if ((header.detail?.length ?? 0) > 16) say(`${where}: "${header.detail}" is over 16 characters`);
+    if (header.bytes !== undefined && !(header.bytes > 0)) say(`${where}: ${header.name} needs a size above 0`);
     if (Object.keys(header.fields).length === 0) say(`${where}: ${header.name} has no fields to inspect`);
   }
 }
@@ -92,7 +93,21 @@ function checkState(where: string, view: View, track: Track, state: SceneState, 
       if (c.slot < 1 || c.slot > stage.slots) say(`${where}: chunk "${id}" is outside the slots`);
     }
   }
+  if (stage.kind === 'gauges') {
+    const known = new Set(stage.gauges.map((g) => g.id));
+    for (const id of Object.keys(state.loads)) if (!known.has(id)) say(`${where}: unknown gauge "${id}"`);
+    for (const id of known) if (!state.loads[id]) say(`${where}: gauge "${id}" has no load`);
+  }
+  if (stage.kind === 'wrap') {
+    const stops = new Set(stage.stops.map((s) => s.id));
+    if (packets.length !== 1) say(`${where}: a wrap stage shows exactly one packet, not ${packets.length}`);
+    for (const [id, p] of packets) {
+      if (!stops.has(p.at)) say(`${where}: packet "${id}" is at unknown stop "${p.at}"`);
+      for (const h of [...Object.values(p.outer ?? {}), ...Object.values(p.headers)]) if (h.bytes === undefined) say(`${where}: ${h.name} has no size`);
+    }
+  }
   for (const [id, carrier] of [...packets, ...messages]) checkHeaders(`${where}, ${id}`, carrier.headers, say);
+  for (const [id, packet] of packets) checkHeaders(`${where}, around ${id}`, packet.outer ?? {}, say);
 }
 
 /** Every authoring mistake we know how to detect. An empty list means it is sound. */
@@ -103,6 +118,8 @@ export function validateScene(scene: Scene): string[] {
   if (!/^A\d{1,2}$/.test(scene.id)) say('has a badly formed id');
   if (!scene.question.endsWith('?')) say('must ask one question');
   for (const id of duplicates(scene.views.map((v) => v.id))) say(`repeats view "${id}"`);
+  // The broken cases of all views stand in one row, so their names must differ.
+  for (const label of duplicates(scene.views.flatMap((v) => v.tracks.slice(1).map((t) => t.label)))) say(`has two cases called "${label}"`);
 
   for (const view of scene.views) {
     checkStage(view.id, view.stage, say);

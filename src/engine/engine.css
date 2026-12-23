@@ -243,6 +243,9 @@
 }
 
 .stage .group text {
+  paint-order: stroke;
+  stroke: var(--sunk);
+  stroke-width: 6px;
   font-size: 12.5px;
   font-weight: 600;
   fill: var(--ink-3);
@@ -370,6 +373,18 @@
   fill: var(--paper);
   stroke: var(--ink);
   stroke-width: 2;
+}
+
+.token-wrap {
+  fill: var(--sunk);
+  stroke: var(--ink);
+  stroke-width: 1.75;
+}
+
+.token.lost .token-wrap,
+.token.dropped .token-wrap {
+  stroke: var(--bad);
+  stroke-dasharray: 5 3;
 }
 
 .stage .token text {
@@ -859,6 +874,168 @@
   stroke-width: 2;
 }
 
+/* Gauges: what can run out, and what protects it */
+
+.gauge-track,
+.served-track {
+  fill: var(--sunk);
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+
+.gauge-spill {
+  fill: var(--paper);
+}
+
+.gauge-users,
+.served-fill {
+  fill: var(--c, var(--ink));
+}
+
+.gauge-attack rect:first-child {
+  fill: var(--bad);
+}
+
+.gauge-attack .hatch,
+.gauges .hatch {
+  stroke: var(--paper);
+  stroke-width: 3;
+  opacity: 0.5;
+}
+
+.gauge-limit {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.gauge-next {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 2.5;
+}
+
+.stage .gauge-name {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.stage .gauge-counts,
+.stage .served-key {
+  font-size: 13px;
+  fill: var(--ink-2);
+}
+
+.stage .gauge-value,
+.stage .size-limit {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-stretch: normal;
+}
+
+.stage .gauge-state,
+.stage .served-name,
+.stage .size-name {
+  font-size: 14px;
+  font-weight: 640;
+}
+
+.stage .served-value {
+  font-size: 19px;
+  font-weight: 760;
+}
+
+.stage .gauge.over .gauge-state,
+.stage .served.bad .served-value,
+.stage .size.bad .size-name {
+  fill: var(--bad);
+}
+
+.gauge.on .gauge-track {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.served.bad .served-fill,
+.size.bad .size-fill {
+  fill: var(--bad);
+}
+
+.shield rect {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.shield.up rect {
+  fill: var(--sunk);
+  stroke: var(--ink);
+  stroke-width: 2.25;
+  stroke-dasharray: none;
+}
+
+.shield-icon {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.6;
+}
+
+.shield.up .shield-icon {
+  fill: var(--ink);
+  stroke: var(--ink);
+}
+
+.stage .shield text {
+  fill: var(--ink-2);
+}
+
+.stage .shield.up text {
+  fill: var(--ink);
+  font-weight: 660;
+}
+
+.stage-narrow .gauge-name {
+  font-size: 15px;
+}
+
+.stage-narrow .gauge-counts,
+.stage-narrow .served-key,
+.stage-narrow .gauge-value,
+.stage-narrow .size-limit {
+  font-size: 11.5px;
+}
+
+.stage-narrow .gauge-state,
+.stage-narrow .served-name,
+.stage-narrow .size-name,
+.stage-narrow .shield text {
+  font-size: 12.5px;
+}
+
+/* Wrap: one packet, header by header */
+
+.wrap-lead {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 1.5;
+}
+
+.wrap-frame {
+  fill: var(--sunk);
+  stroke: var(--ink);
+  stroke-width: 2.25;
+}
+
+.size-fill {
+  fill: var(--ink-2);
+}
+
+.stage-narrow.wrapped .device-name {
+  font-size: 11.5px;
+  font-stretch: 84%;
+}
+
 /* -------------------------------------------------------------- the player */
 
 .player {
@@ -1122,6 +1299,12 @@ html.js .inspector:not(.open) .inspector-body {
 .inspector-title {
   margin-bottom: 0.85rem;
   font-size: 1.05rem;
+  font-weight: 640;
+}
+
+.inspector-outer {
+  margin: 1.25rem 0 0.7rem;
+  font-size: 1rem;
   font-weight: 640;
 }
 

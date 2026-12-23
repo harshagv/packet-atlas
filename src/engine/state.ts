@@ -14,6 +14,7 @@ const EMPTY: SceneState = {
   curves: {},
   flags: {},
   chunks: {},
+  loads: {},
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>

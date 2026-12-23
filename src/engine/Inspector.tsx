@@ -5,11 +5,12 @@ import { LAYER_IDS, type Headers, type SceneState } from './types';
 interface Carrier {
   name: string;
   headers: Headers;
+  outer?: Headers | undefined;
 }
 
 const find = (state: SceneState | undefined, id: string): Carrier | undefined => {
   const packet = state?.packets[id];
-  if (packet) return { name: packet.name, headers: packet.headers };
+  if (packet) return { name: packet.name, headers: packet.headers, outer: packet.outer };
   const message = state?.messages[id];
   return message && { name: message.label, headers: message.headers };
 };
@@ -24,6 +25,42 @@ export function defaultPacket(state: SceneState, before: SceneState | undefined,
     messages.findLast((id) => !before?.messages[id]) ??
     packets.at(-1) ??
     messages.at(-1)
+  );
+}
+
+function Blocks({ headers, old }: { headers: Headers; old: Headers | undefined }) {
+  return (
+    <>
+      {LAYER_IDS.map((layer) => {
+        const header = headers[layer];
+        if (!header) return null;
+        const changed = changedFields(old?.[layer]?.fields, header.fields);
+        return (
+          <div key={layer} class={`header-block l-${layer}${header.absent ? ' absent' : ''}`}>
+            <p class="header-name">
+              <span class="chip">{LAYERS[layer].code}</span> {header.name}
+              {header.sealed ? <span class="header-flag">encrypted</span> : null}
+            </p>
+            <dl>
+              {Object.entries(header.fields).map(([name, value]) => (
+                <div key={name} class={name in changed ? 'field changed' : 'field'}>
+                  <dt>{name}</dt>
+                  <dd>
+                    {value}
+                    {changed[name] ? (
+                      <span class="was">
+                        {' '}
+                        was <s>{changed[name]}</s>
+                      </span>
+                    ) : null}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        );
+      })}
+    </>
   );
 }
 
@@ -49,35 +86,13 @@ export function Inspector({ id, state, before, open, onToggle, bodyId }: Props) 
       </button>
       <div class="inspector-body" id={bodyId}>
         <h4 class="inspector-title">{carrier ? carrier.name : 'No packet at this step'}</h4>
-        {LAYER_IDS.map((layer) => {
-          const header = carrier?.headers[layer];
-          if (!header) return null;
-          const changed = changedFields(old?.headers[layer]?.fields, header.fields);
-          return (
-            <div key={layer} class={`header-block l-${layer}${header.absent ? ' absent' : ''}`}>
-              <p class="header-name">
-                <span class="chip">{LAYERS[layer].code}</span> {header.name}
-                {header.sealed ? <span class="header-flag">encrypted</span> : null}
-              </p>
-              <dl>
-                {Object.entries(header.fields).map(([name, value]) => (
-                  <div key={name} class={name in changed ? 'field changed' : 'field'}>
-                    <dt>{name}</dt>
-                    <dd>
-                      {value}
-                      {changed[name] ? (
-                        <span class="was">
-                          {' '}
-                          was <s>{changed[name]}</s>
-                        </span>
-                      ) : null}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          );
-        })}
+        {carrier ? <Blocks headers={carrier.headers} old={old?.headers} /> : null}
+        {carrier?.outer ? (
+          <>
+            <h5 class="inspector-outer">Wrapped in</h5>
+            <Blocks headers={carrier.outer} old={old?.outer} />
+          </>
+        ) : null}
       </div>
     </section>
   );

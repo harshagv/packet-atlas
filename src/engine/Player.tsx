@@ -153,7 +153,7 @@ export default function Player({ scene }: { scene: Scene }) {
   const broken = track.id !== works;
 
   if (!step) return null;
-  const hasPackets = ['layers', 'map', 'sequence'].includes(view.stage.kind);
+  const hasPackets = ['layers', 'map', 'sequence', 'wrap'].includes(view.stage.kind);
   const adjustable = view.stage.kind === 'bits' && view.stage.adjustable === true && state.block.prefix !== undefined;
   const bits = prefix ?? state.block.prefix ?? 0;
   const block = adjustable ? blockOf({ address: parseAddress(state.block.address ?? '') ?? 0, prefix: bits }) : null;

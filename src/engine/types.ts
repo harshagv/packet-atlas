@@ -46,6 +46,8 @@ export interface HeaderState {
   sealed?: boolean;
   /** The layer is deliberately missing. Drawn as an empty, dashed cell. */
   absent?: boolean;
+  /** Its size in the packet. A wrap stage needs it for every header. */
+  bytes?: number;
 }
 
 export type Headers = Partial<Record<LayerId, HeaderState>>;
@@ -63,6 +65,8 @@ export interface PacketState {
   /** `lost` never arrives. `dropped` arrives and is thrown away. `forged` carries a lie. */
   status?: 'lost' | 'dropped' | 'forged';
   headers: Headers;
+  /** What a tunnel has put around it. The headers above are then inside. */
+  outer?: Headers;
 }
 
 export interface ActorState {
@@ -170,6 +174,14 @@ export interface ChunkState {
   status: 'ready' | 'held' | 'lost' | 'again';
 }
 
+/** What arrives at one gauge, in its own unit. */
+export interface LoadState {
+  users: number;
+  attack: number;
+  /** The defence in front of this gauge is on. */
+  shield?: boolean;
+}
+
 export interface SceneState {
   /** Simulated seconds since the scene began. */
   clock: number;
@@ -185,6 +197,7 @@ export interface SceneState {
   curves: Record<string, CurveState>;
   flags: Record<string, FlagState>;
   chunks: Record<string, ChunkState>;
+  loads: Record<string, LoadState>;
 }
 
 /**
@@ -289,7 +302,31 @@ export interface StreamsStage {
   slots: number;
 }
 
-export type Stage = LayersStage | MapStage | SequenceStage | BitsStage | PlotStage | StreamsStage;
+/** Things that can run out, in the order in which a request meets them. */
+export interface GaugesStage {
+  kind: 'gauges';
+  gauges: {
+    id: string;
+    name: string;
+    /** What is being counted, in a few words. */
+    counts: string;
+    unit: string;
+    limit: number;
+    layer: LayerId;
+    /** The defence that protects this one. */
+    shield: string;
+  }[];
+}
+
+/** One packet drawn large, header by header, on its way through a tunnel. */
+export interface WrapStage {
+  kind: 'wrap';
+  stops: { id: string; name: string; detail: string; icon: IconName }[];
+  /** The largest packet that fits on the way, in bytes. */
+  mtu: number;
+}
+
+export type Stage = LayersStage | MapStage | SequenceStage | BitsStage | PlotStage | StreamsStage | GaugesStage | WrapStage;
 
 /* ------------------------------------------------------------------ scene */
 

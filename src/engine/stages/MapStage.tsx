@@ -79,9 +79,6 @@ export function MapStage({ view, sample, layout, label, onInspect }: StageProps)
         return (
           <g key={group.id} class="group">
             <rect x={b.x + 0.75} y={b.y + 0.75} width={b.w - 1.5} height={b.h - 1.5} rx="9" />
-            <text x={b.x + 14} y={b.y + 22}>
-              {group.name}
-            </text>
           </g>
         );
       })}
@@ -99,6 +96,15 @@ export function MapStage({ view, sample, layout, label, onInspect }: StageProps)
           />
         );
       })}
+
+      {/* Names come after the links, so that a link never runs through one. */}
+      {stage.groups?.map((group) => (
+        <g key={group.id} class="group">
+          <text x={group.box[layout].x + 14} y={group.box[layout].y + 22}>
+            {group.name}
+          </text>
+        </g>
+      ))}
 
       {stage.actors.map((actor) => {
         const b = actor.box[layout];
@@ -195,12 +201,13 @@ export function MapStage({ view, sample, layout, label, onInspect }: StageProps)
           opacity={round(alpha)}
           onClick={onInspect ? () => onInspect(id) : undefined}
         >
+          {packet.outer ? <rect class="token-wrap" x={-TOKEN.w / 2 - 5} y={-TOKEN.h / 2 - 5} width={TOKEN.w + 10} height={TOKEN.h + 10} rx="11" /> : null}
           <rect class="token-ring" x={-TOKEN.w / 2} y={-TOKEN.h / 2} width={TOKEN.w} height={TOKEN.h} rx="8" />
           <rect class="token-fill" x="-21" y="-13" width="42" height="26" rx="5" />
           <text y="5" text-anchor="middle">
             {packet.tag}
           </text>
-          {lost ? <path class="cross" d="M-8 -8L8 8M8 -8L-8 8" transform="translate(32 0)" /> : null}
+          {lost ? <path class="cross" d="M-8 -8L8 8M8 -8L-8 8" transform={`translate(${packet.outer ? 38 : 32} 0)`} /> : null}
         </g>
       ))}
     </svg>

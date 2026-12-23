@@ -2,6 +2,8 @@ import { formatAddress, blockOf, parseCidr } from '../lib/cidr';
 import { LAYERS } from './layers';
 import { stateAt } from './state';
 import { blockFacts, verdict } from './stages/BitsStage';
+import { amount, servedShare, usedShare } from './stages/GaugesStage';
+import { sizeOf } from './stages/WrapStage';
 import { LAYER_IDS, type Headers, type SceneState, type Track, type View } from './types';
 
 /** Headers from the outside in, the way they travel on the wire. */
@@ -40,7 +42,7 @@ export function describeStep(view: View, track: Track, index: number): string {
   if (view.stage.kind === 'map') {
     for (const [id, packet] of Object.entries(state.packets)) {
       if (before?.packets[id]?.at === packet.at) continue;
-      out.push(packet.status === 'lost' ? `${packet.name}: lost.` : packet.status === 'dropped' ? `${packet.name}: arrives and is dropped.` : `On the move: ${packet.name}.`);
+      out.push(packet.status === 'lost' ? `${packet.name}: lost.` : packet.status === 'dropped' ? `${packet.name}: arrives and is dropped.` : `On the move: ${packet.name}${packet.outer ? `, wrapped in ${describeHeaders(packet.outer)}` : ''}.`);
     }
     for (const table of view.stage.tables ?? []) {
       const rows = Object.values(state.tables[table.id]?.rows ?? {});
@@ -97,6 +99,24 @@ export function describeStep(view: View, track: Track, index: number): string {
       const note = state.actors[panel.id]?.note;
       if (chunks.length === 0) continue;
       out.push(`${panel.name}: ${held.length > 0 ? `packets ${held.join(', ')} have arrived but must wait` : 'nothing is waiting'}${note ? `. ${note}` : ''}.`);
+    }
+  }
+
+  if (view.stage.kind === 'gauges') {
+    for (const gauge of view.stage.gauges) {
+      const load = state.loads[gauge.id];
+      if (!load) continue;
+      const over = usedShare(gauge, load) > 1 ? ', more than fits' : '';
+      out.push(`${gauge.name}: ${amount(load.users + load.attack)} of ${amount(gauge.limit)} ${gauge.unit}${over}. ${gauge.shield}: ${load.shield ? 'on' : 'off'}.`);
+    }
+    out.push(`Real users served: ${Math.round(servedShare(view.stage, state) * 100)}%.`);
+  }
+
+  if (view.stage.kind === 'wrap') {
+    const names = new Map(view.stage.stops.map((s) => [s.id, s.name]));
+    for (const packet of Object.values(state.packets)) {
+      const wrapper = packet.outer ? `${describeHeaders(packet.outer)}, then ` : '';
+      out.push(`${packet.name} at: ${names.get(packet.at) ?? packet.at}, ${sizeOf(packet)} bytes${packet.status === 'dropped' ? ', dropped' : ''}. From the outside in: ${wrapper}${describeHeaders(packet.headers)}.`);
     }
   }
 

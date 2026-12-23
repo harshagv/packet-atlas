@@ -69,7 +69,8 @@ export function LayersStage({ view, sample, layout, uid, label, onInspect }: Sta
     const both = a !== b && layers;
     const travel = ease(both ? clamp(sample.t / 0.55) : sample.t);
     const change = both ? clamp((sample.t - 0.55) / 0.45) : sample.t;
-    return { id, at: lerp(a, b, travel), a, b, travel, change, cells: cellsOf(before, after, change) };
+    const dropped = after?.status === 'dropped' && sample.t > 0.75;
+    return { id, at: lerp(a, b, travel), a, b, travel, change, dropped, cells: cellsOf(before, after, change) };
   });
 
   const wireAt = (i: number): number =>
@@ -160,7 +161,7 @@ export function LayersStage({ view, sample, layout, uid, label, onInspect }: Sta
         );
       })}
 
-      {packets.map(({ id, at, change, cells }) => (
+      {packets.map(({ id, at, change, cells, dropped }) => (
         <g key={id} class="packet" onClick={onInspect ? () => onInspect(id) : undefined}>
           {cells.map((cell) => {
             const i = LAYER_IDS.indexOf(cell.id);
@@ -212,6 +213,13 @@ export function LayersStage({ view, sample, layout, uid, label, onInspect }: Sta
               </g>
             );
           })}
+          {dropped ? (
+            <path
+              class="cross"
+              d="M-9 -9L9 9M9 -9L-9 9"
+              transform={wide ? `translate(${round(wireAt(at) + 34)} ${WIDE.wire})` : `translate(${NARROW.wire} ${round(wireAt(at) + 22)})`}
+            />
+          ) : null}
         </g>
       ))}
     </svg>
