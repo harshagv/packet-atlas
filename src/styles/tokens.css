@@ -1,0 +1,79 @@
+/*
+  Colour carries information here and nothing else.
+  - The five hues belong to the five layers. They mean the same thing in every
+    scene, chip and table.
+  - Red means "broken". No layer uses it.
+  - Everything else, including links and buttons, is ink on paper.
+
+  The layer sets were chosen by search and then checked for contrast and for
+  separation under protanopia and deuteranopia. See docs/ANIMATION_GUIDE.md.
+*/
+:root {
+  color-scheme: light;
+
+  --paper: #ffffff;
+  --sunk: #f1f4f5;
+  --ink: #10171b;
+  --ink-2: #3d484f;
+  --ink-3: #5b6770;
+  --line: #d9e0e3;
+  --line-2: #a3afb6;
+
+  --l7: #2a51d5;
+  --tls: #7d2f80;
+  --l4: #156f45;
+  --l3: #c77d40;
+  --l2: #199faa;
+  --on-l7: #ffffff;
+  --on-tls: #ffffff;
+  --on-l4: #ffffff;
+  --on-l3: #10171b;
+  --on-l2: #10171b;
+  --band: 9%;
+
+  --bad: #c4161c;
+  --bad-tint: #fdeeee;
+
+  --font-sans: 'Encode Sans Variable', 'Encode Sans Fallback', system-ui, sans-serif;
+  --font-mono: 'Sometype Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --measure: 41rem;
+  --page: 86rem;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --radius: 6px;
+  --header-h: 3.5rem;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --paper: #0f1518;
+  --sunk: #172025;
+  --ink: #e9eff1;
+  --ink-2: #bcc8cd;
+  --ink-3: #93a1a8;
+  --line: #29343a;
+  --line-2: #56656d;
+
+  --l7: #3f87f5;
+  --tls: #e096ec;
+  --l4: #79cf97;
+  --l3: #efab2e;
+  --l2: #26a5a7;
+  --on-l7: #0b1114;
+  --on-tls: #0b1114;
+  --on-l4: #0b1114;
+  --on-l3: #0b1114;
+  --on-l2: #0b1114;
+  --band: 13%;
+
+  --bad: #ff7a6e;
+  --bad-tint: #35191a;
+}
+
+/* Any element with a layer class gets that layer's colours. */
+.l-l7 { --c: var(--l7); --on: var(--on-l7); }
+.l-tls { --c: var(--tls); --on: var(--on-tls); }
+.l-l4 { --c: var(--l4); --on: var(--on-l4); }
+.l-l3 { --c: var(--l3); --on: var(--on-l3); }
+.l-l2 { --c: var(--l2); --on: var(--on-l2); }
