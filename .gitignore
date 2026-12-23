@@ -1,0 +1,33 @@
+# Private source notes. Never commit or publish these.
+_sources/
+
+# Build output
+dist*/
+.astro/
+
+# Dependencies
+node_modules/
+
+# Test and audit output
+test-results/
+playwright-report/
+blob-report/
+.lighthouseci/
+coverage/
+.artifacts/
+
+# Keys and certificates made by the labs. Never commit these.
+*.key
+*.pem
+*.p12
+*.pfx
+*.csr
+*.srl
+labs/**/out/
+
+# Local environment
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
