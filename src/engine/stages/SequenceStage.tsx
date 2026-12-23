@@ -46,7 +46,8 @@ export function SequenceStage({ view, track, sample, layout, label, onInspect }:
     // Only the last exchange: the thing the reader wanted and never got.
     const rows = Object.entries(plan).sort(([, a], [, b]) => a.at - b.at);
     const start = rows.findLastIndex(([, m]) => m.layer !== rows.at(-1)?.[1].layer) + 1;
-    ghosts.push(...rows.slice(start).filter(([id, m]) => !end.messages[id] && m.at > reached));
+    const last = track.rows ?? stage.rows;
+    ghosts.push(...rows.slice(start).filter(([id, m]) => !end.messages[id] && m.at > reached && m.at + m.takes <= last));
   }
 
   return (
@@ -142,6 +143,17 @@ export function SequenceStage({ view, track, sample, layout, label, onInspect }:
         const x = laneX(mark.lane);
         const left = (mark.lane === stage.lanes.at(-1)?.id) !== (mark.state ?? false);
         const alpha = from.marks[id] ? 1 : fresh.length > 0 ? isLate : clamp(t * 1.6);
+        if (mark.rule) {
+          const [first, last] = [laneX(stage.lanes[0]?.id ?? ''), laneX(stage.lanes.at(-1)?.id ?? '')];
+          return (
+            <g key={id} class="mark rule" opacity={round(alpha)}>
+              <path d={`M${round(first)} ${round(y(mark.at))}H${round(last)}`} />
+              <text x={round((first + last) / 2)} y={round(y(mark.at) + 4.5)} text-anchor="middle">
+                {mark.text}
+              </text>
+            </g>
+          );
+        }
         if (mark.state) {
           return (
             <g key={id} class="mark state" opacity={round(alpha)}>

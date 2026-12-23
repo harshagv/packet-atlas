@@ -12,9 +12,9 @@ A step has a title, a caption, and `set`: the changes it makes to the state. The
 
 ## Add one in five steps
 
-1. Create `src/scenes/A11-certificate-chain.ts` and export a `Scene`. Copy the shape of a finished scene that uses the same stage (see below). The [types](../src/engine/types.ts) explain each field. [shared.ts](../src/scenes/shared.ts) has helpers for headers and safe MAC addresses.
+1. Create `src/scenes/A18-firewalls.ts` and export a `Scene`. Copy the shape of a finished scene that uses the same stage (see below). The [types](../src/engine/types.ts) explain each field. [shared.ts](../src/scenes/shared.ts) has helpers for headers and safe MAC addresses.
 2. Add it to [src/scenes/index.ts](../src/scenes/index.ts).
-3. Put `<SceneFigure id="A11" />` in the lesson.
+3. Put `<SceneFigure id="A18" />` in the lesson.
 4. Run `npm run test:unit`. Every scene in the index is tested without more work from you.
 5. Run `npm run dev`. Look at every step at 390 px and at 1440 px, in both themes.
 
@@ -50,6 +50,7 @@ Positions are given twice, as `{ wide, narrow }`. The wide drawing is used when 
 - **Packets that fail (`map`).** `lost` stops on the way. `dropped` arrives and is thrown away. `forged` carries a lie. Choose the true one: it tells the reader where to look.
 - **Tables that appear later (`map`).** `optional: true` draws nothing until the table has a row.
 - **States beside the lanes (`sequence`).** `states: true` leaves room outside two lanes, for names such as `TIME-WAIT`.
+- **A line across all lanes (`sequence`).** A mark with `rule: true` says that something holds for everybody from that moment, such as "Encrypted from here on".
 - **Short stories (`sequence`).** A track can set its own `rows`, so that a case with three messages does not leave an empty drawing.
 - **A prefix the reader can move (`bits`).** `adjustable: true` adds a slider and a handle on the drawing. The steps stay as they are.
 - **Curves (`plot`).** Compute the points in the scene file with a small function, and say in the caption that the numbers are simplified. One axis each way, never two.

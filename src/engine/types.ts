@@ -120,6 +120,8 @@ export interface MarkState {
   tone?: 'ok' | 'bad';
   /** The state a machine enters, such as "SYN-SENT". Drawn outside its lane. */
   state?: boolean;
+  /** Holds for everybody from this moment. Drawn as a line across all lanes. */
+  rule?: boolean;
 }
 
 export const BLOCK_ROWS = ['address', 'mask', 'network', 'last'] as const;

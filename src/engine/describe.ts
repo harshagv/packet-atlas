@@ -61,8 +61,9 @@ export function describeStep(view: View, track: Track, index: number): string {
       out.push(`${span.label}: ${span.value}.`);
     }
     for (const [id, mark] of Object.entries(state.marks)) {
-      if (before?.marks[id] || !mark.state) continue;
-      out.push(`${lanes.get(mark.lane) ?? ''} state: ${mark.text}.`);
+      if (before?.marks[id]) continue;
+      if (mark.state) out.push(`${lanes.get(mark.lane) ?? ''} state: ${mark.text}.`);
+      if (mark.rule) out.push(`${mark.text}.`);
     }
   }
 

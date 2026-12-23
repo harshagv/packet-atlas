@@ -548,6 +548,18 @@
   font-stretch: 75%;
 }
 
+.mark.rule path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-dasharray: 7 5;
+}
+
+.stage .mark.rule text {
+  font-weight: 640;
+  stroke-width: 14px;
+}
+
 /* Bits: 32 cells, a movable edge, facts */
 
 .bit rect {
