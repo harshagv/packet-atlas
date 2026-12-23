@@ -10,16 +10,18 @@ Read on 2026-12-22 and 2026-12-23.
 - **Partly read**: only part of it could be reached. The note says which part.
 - **Unavailable**: it could not be opened. Its content was not guessed.
 
-"Lesson" is the one lesson that absorbs the source. Lessons 1 and 8 exist. The others say where the material will go.
+"Lesson" is the one lesson that absorbs the source. Lessons 1 to 8 exist. The others say where the material will go.
 
 ## Main notes
 
 | Source | Status | Lesson | Notes |
 | --- | --- | --- | --- |
-| `_sources/networking-guide.txt` | Unavailable | All | The folder `_sources/` was not on the machine, and no file with this name was found. |
+| `_sources/networking-guide.txt` | Unavailable | All | The folder `_sources/` was not on the machine, and no file with this name was found. Looked for again on 2026-12-23. |
 | `_sources/security-topics.txt` | Unavailable | 16 to 20 | Same. |
 
-These two are the main sources, so this matters. Until they arrive, lessons follow the "must cover" lists in the brief. When they do, this file gets a section-by-section map, and lessons 1 and 8 are checked against them again. The CIDR examples from the notes are needed for lesson 4 and its tests.
+These two are the main sources, so this matters. Until they arrive, lessons follow the "must cover" lists in the brief. When they do, this file gets a section-by-section map, and lessons 1 to 8 are checked against them.
+
+**Open gap: the CIDR examples.** The brief asks for the worked examples in the notes to be tested. Lesson 4 and `tests/unit/cidr.test.ts` use examples of our own instead. Add the ones from the notes when they arrive.
 
 ## Links
 
@@ -30,9 +32,9 @@ These two are the main sources, so this matters. Until they arrive, lessons foll
 | [AWS Mobile Blog: type a URL](https://aws.amazon.com/blogs/mobile/what-happens-when-you-type-a-url-into-your-browser/) | Partly read | 1 | The last part, on the response and rendering, was cut off. Says TCP finds the server. IP does. |
 | Instagram post DcQqJjpyN3C | Unavailable | 1 | The brief says it cannot be opened. A1 is an original drawing. |
 | [AWS: web server vs application server](https://aws.amazon.com/compare/the-difference-between-web-server-and-application-server/) | Read | 9 | Contradicts itself on whether the two are the same. |
-| Computer Networking Fundamentals (course named in the notes) | Partly read | 3, 21 | Probably [this iximiuz Labs course](https://labs.iximiuz.com/courses/computer-networking-fundamentals). Only its landing page is open. Please confirm. |
-| Cloudflare: internet protocol | Unavailable | 4 | See the note on Cloudflare below. |
-| [AWS: what is CIDR](https://aws.amazon.com/what-is/cidr/) | Read | 4 | Its /23 example is wrong: a /23 is two /24 networks. Leaves out /31 and reserved addresses. |
+| Computer Networking Fundamentals (course named in the notes) | Partly read | 3, 21 | Probably [this iximiuz Labs course](https://labs.iximiuz.com/courses/computer-networking-fundamentals). Only its landing page is open. Please confirm. Lesson 3 was written without it. |
+| Cloudflare: internet protocol | Unavailable | 4 | Taught from RFC 4632, RFC 1918 and RFC 4291. See the note on Cloudflare below. |
+| [AWS: what is CIDR](https://aws.amazon.com/what-is/cidr/) | Read | 4 | Its /23 example is wrong: a /23 is two /24 networks. Leaves out /31 and reserved addresses. Lesson 4 links to it and says so. |
 | [Amazon Route 53 guide](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/welcome-dns-service.html) | Read | 8 | Good walk from root to authoritative. Does not say that the cache is checked first. |
 | Cloudflare: DNS cache poisoning | Unavailable | 8 | Taught from RFC 5452 and RFC 4033. |
 | Cloudflare: DNS over TLS | Unavailable | 8 | Taught from RFC 7858 and RFC 8484. |
@@ -72,6 +74,12 @@ These two are the main sources, so this matters. Until they arrive, lessons foll
 | DNS resolution | how-web-works, AWS blog, Route 53, LinkedIn | Lesson 8. Lesson 1 links to it. |
 | TLS handshake | how-web-works, Cloudflare, TutorialsTeacher, IBM, dev.to, LinkedIn | Lesson 11. Lesson 1 names the steps only. |
 | ARP | how-web-works, course | Lesson 3. Lesson 1 mentions it. |
+| Layers and encapsulation | how-web-works | Lesson 2. Lesson 1 shows it on one request. |
+| Subnets and CIDR | AWS: what is CIDR, notes | Lesson 4. Lesson 5 uses it for longest prefix match. |
+| TCP handshake | how-web-works, AWS blog | Lesson 6. Lesson 1 names it only. |
+| MTU and MSS | notes | Lesson 2 for the idea. Lesson 18 for VPN tunnels. |
+| Head-of-line blocking | none | Lesson 7. Lesson 9 will reuse the animation. |
+| DNS poisoning and private DNS | Cloudflare (2 pages, unavailable) | Lesson 8 |
 | Pod networking | aiengineer.net, freeCodeCamp, ITNext | Lesson 22, built on lesson 21. |
 
 ## Images lost from the notes

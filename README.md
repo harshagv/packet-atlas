@@ -4,7 +4,16 @@ Networking explained one packet at a time, for software engineers and security e
 
 Site: https://packet-atlas.harshagv.me (not live yet)
 
-**Status:** 2 of 23 lessons are finished: [Journey of a web request](src/content/lessons/web-request.mdx) and [DNS](src/content/lessons/dns.mdx).
+**Status:** 8 of 23 lessons are finished.
+
+1. [Journey of a web request](src/content/lessons/web-request.mdx)
+2. [Models and encapsulation](src/content/lessons/layers.mdx)
+3. [Layer 2: the local network](src/content/lessons/layer-2.mdx)
+4. [IP addressing and CIDR](src/content/lessons/ip-addressing.mdx), with a calculator
+5. [Routing](src/content/lessons/routing.mdx)
+6. [Ports, sockets and TCP](src/content/lessons/tcp.mdx)
+7. [UDP and QUIC](src/content/lessons/udp-quic.mdx)
+8. [DNS](src/content/lessons/dns.mdx)
 
 ## Run it
 
