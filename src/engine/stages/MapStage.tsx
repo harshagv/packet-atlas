@@ -1,0 +1,186 @@
+import { clamp, ease, lerp, mix, round } from '../motion';
+import type { MapStage as Spec, PacketState, Point, SceneState } from '../types';
+import { Icon, type StageProps } from './shared';
+
+/* Boxes joined by links. Packets are small tokens that rest where a link meets a box. */
+
+interface Token {
+  id: string;
+  packet: PacketState;
+  at: Point;
+  alpha: number;
+  route: [string, string] | null;
+  lost: boolean;
+}
+
+function tokensOf(from: SceneState, to: SceneState, t: number, place: (id: string) => Point): Token[] {
+  const ids = [...new Set([...Object.keys(from.packets), ...Object.keys(to.packets)])];
+  return ids.flatMap((id): Token[] => {
+    const a = from.packets[id];
+    const b = to.packets[id];
+    if (a && !b) {
+      const alpha = 1 - clamp(t / 0.25);
+      return alpha > 0.01 ? [{ id, packet: a, at: place(a.at), alpha, route: null, lost: a.status === 'lost' }] : [];
+    }
+    if (!b) return [];
+    const start = a ? a.at : (b.from ?? b.at);
+    const lost = b.status === 'lost';
+    const progress = ease(clamp((t - 0.1) / 0.9)) * (lost && !a ? 0.55 : 1);
+    return [
+      {
+        id,
+        packet: b,
+        at: lost && a?.status === 'lost' ? mix(place(b.from ?? b.at), place(b.at), 0.55) : mix(place(start), place(b.at), progress),
+        alpha: a ? 1 : clamp(t / 0.15),
+        route: start === b.at ? null : [start, b.at],
+        lost: lost && t > 0.75,
+      },
+    ];
+  });
+}
+
+export function MapStage({ view, sample, layout, label, onInspect }: StageProps) {
+  const stage = view.stage as Spec;
+  const { from, to, t } = sample;
+  const wide = layout === 'wide';
+  const size = stage.size[layout];
+  const late = t >= 0.5;
+  const now = late ? to : from;
+  const clock = lerp(from.clock, to.clock, t);
+  const place = (id: string): Point => stage.places[id]?.[layout] ?? { x: 0, y: 0 };
+  const tokens = tokensOf(from, to, t, place);
+  const active = new Set(sample.step.focus?.actors);
+
+  return (
+    <svg class={`stage stage-${layout} map`} viewBox={`0 0 ${size.w} ${size.h}`} role="img" aria-label={label}>
+      {stage.groups?.map((group) => {
+        const b = group.box[layout];
+        return (
+          <g key={group.id} class="group">
+            <rect x={b.x + 0.75} y={b.y + 0.75} width={b.w - 1.5} height={b.h - 1.5} rx="9" />
+            <text x={b.x + 14} y={b.y + 22}>
+              {group.name}
+            </text>
+          </g>
+        );
+      })}
+
+      {stage.links.map((link) => {
+        const a = place(link.from);
+        const b = place(link.to);
+        const hot = tokens.find(({ route }) => route && route.includes(link.from) && route.includes(link.to));
+        const blocked = now.links[link.id]?.blocked;
+        return (
+          <path
+            key={link.id}
+            class={`link${hot ? ` hot l-${hot.packet.layer ?? 'l7'}` : ''}${blocked ? ' blocked' : ''}`}
+            d={`M${a.x} ${a.y}L${b.x} ${b.y}`}
+          />
+        );
+      })}
+
+      {stage.actors.map((actor) => {
+        const b = actor.box[layout];
+        const state = now.actors[actor.id];
+        const pad = wide ? 16 : 10;
+        const small = b.w < 130;
+        const textX = small ? b.x + pad : b.x + pad + 30;
+        const nameY = small ? b.y + 45 : b.y + 27;
+        const roleY = nameY + 17;
+        return (
+          <g key={actor.id} class={`actor${active.has(actor.id) ? ' on' : ''}${state?.tone ? ` ${state.tone}` : ''}`}>
+            <rect class="actor-box" x={b.x + 1} y={b.y + 1} width={b.w - 2} height={b.h - 2} rx="6" />
+            <Icon name={actor.icon} x={b.x + pad - 2} y={b.y + (small ? 9 : 14)} size={22} />
+            <text class="actor-name" x={textX} y={nameY}>
+              {actor.name}
+            </text>
+            {actor.role ? (
+              <text class="actor-role" x={textX} y={roleY}>
+                {actor.role}
+              </text>
+            ) : null}
+            {actor.knows?.map((line, i) => (
+              <text key={line} class="actor-knows" x={b.x + pad} y={roleY + 22 + i * 16}>
+                {line}
+              </text>
+            ))}
+            {state?.note ? (
+              <text class="actor-note" x={b.x + pad} y={b.y + b.h - 13}>
+                {state.note}
+              </text>
+            ) : null}
+          </g>
+        );
+      })}
+
+      {stage.tables?.map((table) => {
+        const b = table.box[layout];
+        const rowH = wide ? 32 : 27;
+        const headH = 24;
+        const widths = table.widths[layout];
+        const xs = widths.map((_, i) => b.x + widths.slice(0, i).reduce((sum, w) => sum + w * b.w, 0));
+        const before = from.tables[table.id]?.rows ?? {};
+        const after = to.tables[table.id]?.rows ?? {};
+        const oldOrder = Object.keys(before);
+        const newOrder = Object.keys(after);
+        const ids = [...new Set([...oldOrder, ...newOrder])];
+        const nothing = Object.keys(now.tables[table.id]?.rows ?? {}).length === 0;
+        return (
+          <g key={table.id} class="table">
+            {table.columns.map((column, i) => (
+              <text key={column} class="table-head" x={round((xs[i] ?? 0) + 6)} y={b.y + 15}>
+                {column}
+              </text>
+            ))}
+            <path class="table-rule" d={`M${b.x} ${b.y + headH - 1}h${b.w}`} />
+            {nothing ? (
+              <text class="table-empty" x={b.x + 6} y={b.y + headH + rowH / 2 + 4}>
+                {table.empty}
+              </text>
+            ) : null}
+            {ids.map((id) => {
+              const a = before[id];
+              const c = after[id];
+              const row = (late ? c : a) ?? c ?? a;
+              if (!row) return null;
+              const i0 = a ? oldOrder.indexOf(id) : newOrder.indexOf(id);
+              const i1 = c ? newOrder.indexOf(id) : oldOrder.indexOf(id);
+              const y = b.y + headH + lerp(i0, i1, ease(t)) * rowH;
+              const alpha = a && c ? 1 : c ? clamp((t - 0.5) / 0.4) : 1 - clamp((t - 0.5) / 0.4);
+              const left = row.expires === undefined ? null : Math.max(0, Math.ceil(row.expires - clock));
+              const tone = row.tone ?? (!a && c && late ? 'fresh' : '');
+              const cells = left === null ? row.cells : [...row.cells, `${left} s`];
+              return alpha < 0.01 ? null : (
+                <g key={id} class={`row ${tone}`} opacity={round(alpha)}>
+                  <rect x={b.x} y={round(y + 2)} width={b.w} height={rowH - 4} rx="4" />
+                  {cells.map((cell, i) => (
+                    <text key={i} x={round((xs[i] ?? 0) + 6)} y={round(y + rowH / 2 + 4)}>
+                      {cell}
+                    </text>
+                  ))}
+                </g>
+              );
+            })}
+          </g>
+        );
+      })}
+
+      {tokens.map(({ id, packet, at, alpha, lost }) => (
+        <g
+          key={id}
+          class={`token l-${packet.layer ?? 'l7'}${packet.status ? ` ${packet.status}` : ''}`}
+          transform={`translate(${round(at.x)} ${round(at.y)})`}
+          opacity={round(alpha)}
+          onClick={onInspect ? () => onInspect(id) : undefined}
+        >
+          <rect class="token-ring" x="-25" y="-17" width="50" height="34" rx="8" />
+          <rect class="token-fill" x="-21" y="-13" width="42" height="26" rx="5" />
+          <text y="5" text-anchor="middle">
+            {packet.tag}
+          </text>
+          {lost ? <path class="cross" d="M-8 -8L8 8M8 -8L-8 8" transform="translate(32 0)" /> : null}
+        </g>
+      ))}
+    </svg>
+  );
+}

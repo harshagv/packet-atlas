@@ -1,0 +1,898 @@
+/* ------------------------------------------------------------- the picture */
+
+.stage-box {
+  container: stage / inline-size;
+}
+
+.stage {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.stage-narrow {
+  max-width: 28rem;
+  margin-inline: auto;
+}
+
+.stage-wide {
+  display: none;
+}
+
+/* Keep in step with WIDE_FROM in hooks.ts. */
+@container stage (min-width: 840px) {
+  .stage-wide {
+    display: block;
+  }
+  .stage-narrow {
+    display: none;
+  }
+}
+
+.stage text {
+  fill: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-stretch: 94%;
+}
+
+.stage .icon {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stage .cross {
+  fill: none;
+  stroke: var(--bad);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+/* Layers: bands, devices, header cells */
+
+.band-fill {
+  fill: color-mix(in oklab, var(--c) var(--band), var(--paper));
+}
+
+.band-key {
+  fill: var(--c);
+}
+
+.stage .band-code {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.stage .band-name {
+  font-size: 12.5px;
+  fill: var(--ink-2);
+}
+
+.stage-narrow .band-code {
+  font-size: 13px;
+}
+
+.stage-narrow .band-name {
+  font-size: 11px;
+  font-stretch: 86%;
+}
+
+.plate {
+  fill: var(--paper);
+  fill-opacity: 0.72;
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+
+.plate-cap {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
+.device.on .plate {
+  fill-opacity: 1;
+  stroke: var(--ink);
+  stroke-width: 1.75;
+}
+
+.wire {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 3;
+}
+
+.wire.hot {
+  stroke: var(--ink);
+  stroke-width: 5;
+}
+
+.station {
+  fill: var(--paper);
+  stroke: var(--line-2);
+  stroke-width: 2;
+}
+
+.device.on .station {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.stage .device-name {
+  font-size: 15px;
+  font-weight: 640;
+}
+
+.stage .device-detail {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-stretch: normal;
+  fill: var(--ink-3);
+}
+
+.stage-narrow .device-name {
+  font-size: 14px;
+}
+
+.stage-narrow .device-detail {
+  font-size: 11.5px;
+}
+
+.player .packet,
+.token,
+.message {
+  cursor: pointer;
+}
+
+.cell-fill {
+  fill: var(--c);
+}
+
+/* Closes the gaps between headers, so a click anywhere on the packet counts. */
+.cell-hit {
+  fill: transparent;
+}
+
+.cell-ring {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  opacity: 0;
+}
+
+.cell.changed .cell-ring {
+  opacity: 1;
+}
+
+.stage .cell text {
+  fill: var(--on);
+}
+
+.stage .cell-short {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.stage .cell-line {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-stretch: normal;
+}
+
+.stage-narrow .cell-short {
+  font-size: 13.5px;
+}
+
+.stage-narrow .cell-line {
+  font-size: 11.5px;
+  letter-spacing: -0.02em;
+}
+
+.hatch {
+  stroke: var(--on-tls);
+  stroke-width: 2.5;
+  opacity: 0.22;
+}
+
+.lock {
+  fill: none;
+  stroke: var(--on);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+/* Carried, not read. A paler fill keeps the label legible. */
+.cell.faded .cell-fill {
+  fill: color-mix(in oklab, var(--c) 26%, var(--paper));
+}
+
+.stage .cell.faded text {
+  fill: var(--ink-2);
+}
+
+.cell.faded .lock {
+  stroke: var(--ink-2);
+}
+
+.cell.faded .hatch {
+  stroke: var(--ink);
+}
+
+.cell-hole {
+  fill: var(--paper);
+  stroke: var(--c);
+  stroke-width: 1.75;
+  stroke-dasharray: 5 4;
+}
+
+.stage .cell .cell-none {
+  fill: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 560;
+}
+
+/* Maps: boxes, links, tokens, tables */
+
+.group rect {
+  fill: var(--sunk);
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+
+.stage .group text {
+  font-size: 12.5px;
+  font-weight: 600;
+  fill: var(--ink-3);
+}
+
+.link {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 2.5;
+}
+
+.link.hot {
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+
+.link.blocked {
+  stroke: var(--bad);
+  stroke-dasharray: 5 6;
+}
+
+.actor-box {
+  fill: var(--paper);
+  stroke: var(--line-2);
+  stroke-width: 1.25;
+}
+
+.actor.on .actor-box {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.stage .actor-name {
+  font-size: 15.5px;
+  font-weight: 660;
+}
+
+.stage .actor-role {
+  font-size: 12.5px;
+  fill: var(--ink-3);
+}
+
+.stage .actor-knows {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-stretch: normal;
+  fill: var(--ink-2);
+}
+
+.stage .actor-note {
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.stage .actor.bad .actor-note {
+  fill: var(--bad);
+}
+
+.stage-narrow .actor-name {
+  font-size: 14.5px;
+}
+
+.stage-narrow .actor-role,
+.stage-narrow .actor-knows {
+  font-size: 11.5px;
+}
+
+.stage-narrow .actor-note {
+  font-size: 12px;
+  font-stretch: 88%;
+}
+
+.stage .table-head {
+  font-size: 12px;
+  fill: var(--ink-3);
+}
+
+.table-rule {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+
+.stage .table-empty {
+  font-size: 13px;
+  fill: var(--ink-3);
+}
+
+.row rect {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+}
+
+.stage .row text {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-stretch: normal;
+}
+
+.stage-narrow .row text {
+  font-size: 11.5px;
+  letter-spacing: -0.03em;
+}
+
+.row.fresh rect {
+  fill: var(--sunk);
+}
+
+.row.hit rect {
+  fill: var(--sunk);
+  stroke: var(--ink);
+}
+
+.row.bad rect {
+  fill: var(--bad-tint);
+  stroke: var(--bad);
+}
+
+.token-fill {
+  fill: var(--c);
+}
+
+.token-ring {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.stage .token text {
+  fill: var(--on);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.token.lost .token-ring,
+.token.forged .token-ring {
+  stroke: var(--bad);
+  stroke-dasharray: 5 3;
+}
+
+/* Sequences: lanes, messages, spans, marks */
+
+.lane-line {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 2;
+}
+
+.lane.on .lane-line {
+  stroke: var(--ink);
+}
+
+.stage .lane-name {
+  font-size: 14.5px;
+  font-weight: 640;
+}
+
+.stage .lane-detail {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-stretch: normal;
+  fill: var(--ink-3);
+}
+
+.stage-narrow .lane-name {
+  font-size: 13px;
+}
+
+.message-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 22;
+}
+
+.message-line {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 2.25;
+}
+
+.message-head {
+  fill: var(--c);
+}
+
+.message.on .message-line {
+  stroke-width: 3.75;
+}
+
+.message.lost .message-line {
+  stroke-dasharray: 6 5;
+}
+
+.stage .message-label,
+.stage .mark text,
+.stage .message-tick {
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+.stage .message-label {
+  font-size: 13.5px;
+  font-weight: 560;
+}
+
+.stage .message.on .message-label {
+  font-weight: 700;
+}
+
+.stage .message-tick {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-stretch: normal;
+}
+
+.stage-narrow .message-label {
+  font-size: 12.5px;
+  font-stretch: 88%;
+}
+
+.stage-narrow .message-tick {
+  font-size: 11.5px;
+}
+
+.ghost path {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 1.25;
+  stroke-dasharray: 2 5;
+}
+
+.stage .ghost text {
+  font-size: 12px;
+  fill: var(--ink-3);
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 5px;
+}
+
+.span rect {
+  fill: var(--c);
+}
+
+.span.bad rect {
+  fill: var(--bad);
+}
+
+.stage .span-name {
+  font-size: 15px;
+  font-weight: 680;
+}
+
+.stage .span-value {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-stretch: normal;
+  fill: var(--ink-2);
+}
+
+.stage-narrow .span-name {
+  font-size: 13px;
+}
+
+.stage-narrow .span-value {
+  font-size: 11.5px;
+  letter-spacing: -0.03em;
+}
+
+.mark circle {
+  fill: var(--ink);
+}
+
+.stage .mark text {
+  font-size: 13.5px;
+}
+
+.stage .mark.bad text {
+  fill: var(--bad);
+  font-weight: 640;
+}
+
+.stage-narrow .mark text {
+  font-size: 12px;
+  font-stretch: 88%;
+}
+
+/* -------------------------------------------------------------- the player */
+
+.player {
+  container: player / inline-size;
+}
+
+.player-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.75rem;
+  margin-bottom: 1.1rem;
+}
+
+.segments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.segments legend {
+  float: left;
+  margin-right: 0.4rem;
+  padding: 0;
+  font-size: 0.9rem;
+  font-weight: 640;
+}
+
+.segments label {
+  position: relative;
+  cursor: pointer;
+}
+
+.segments input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segments span {
+  display: block;
+  padding: 0.42rem 0.8rem;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+
+.segments label:hover span {
+  border-color: var(--ink);
+}
+
+.segments input:checked + span {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.segments .bad input:checked + span {
+  background: var(--bad);
+  border-color: var(--bad);
+}
+
+.segments input:focus-visible + span {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.player-main {
+  display: grid;
+  gap: 1.5rem 2rem;
+}
+
+.player-stage {
+  min-width: 0;
+}
+
+.player-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 1rem;
+}
+
+.tool {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.tool:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tool.main {
+  width: 3.5rem;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.tool.speed {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.glyph {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.glyph.solid {
+  fill: currentColor;
+  stroke: none;
+}
+
+.scrub {
+  flex: 1;
+  min-width: 4rem;
+  height: 2.75rem;
+  margin: 0 0.5rem;
+  accent-color: var(--ink);
+}
+
+.caption {
+  min-height: 9.6rem;
+  margin-top: 1rem;
+}
+
+.caption-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  font-size: 1.3rem;
+  font-weight: 660;
+  font-stretch: 106%;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.caption-count {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 500;
+  font-stretch: normal;
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+
+.caption-text {
+  max-width: 62ch;
+  margin-top: 0.4rem;
+}
+
+.copy-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.92rem;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 0.2em;
+}
+
+.copy-step:hover {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+/* Inspector */
+
+.inspector {
+  min-width: 0;
+  border-top: 1.5px solid var(--line);
+}
+
+.inspector-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 620;
+}
+
+.inspector-toggle svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.inspector.open .inspector-toggle svg {
+  transform: rotate(180deg);
+}
+
+html.js .inspector:not(.open) .inspector-body {
+  display: none;
+}
+
+.inspector-title {
+  margin-bottom: 0.85rem;
+  font-size: 1.05rem;
+  font-weight: 640;
+}
+
+.inspector-toggle + .inspector-body .inspector-title {
+  color: var(--ink-2);
+  font-weight: 560;
+}
+
+.header-block {
+  padding: 0.1rem 0 0.1rem 0.85rem;
+  border-left: 5px solid var(--c);
+}
+
+.header-block + .header-block {
+  margin-top: 0.85rem;
+}
+
+.header-block.absent {
+  border-left-style: dashed;
+}
+
+.header-name {
+  font-size: 0.95rem;
+  font-weight: 640;
+  line-height: 1.35;
+}
+
+.header-name .chip {
+  display: inline-block;
+  min-width: 2.1rem;
+}
+
+.header-flag {
+  margin-left: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 450;
+  color: var(--ink-3);
+}
+
+.header-block dl {
+  margin-top: 0.2rem;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 6.6rem minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.field dt {
+  color: var(--ink-3);
+}
+
+.field dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-stretch: normal;
+  overflow-wrap: anywhere;
+}
+
+.field.changed dd {
+  font-weight: 700;
+}
+
+.field .was {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+@container player (min-width: 1150px) {
+  .player-main {
+    grid-template-columns: minmax(0, 1fr) 19.5rem;
+  }
+
+  .inspector {
+    border-top: 0;
+    border-left: 1.5px solid var(--line);
+    padding-left: 1.75rem;
+  }
+
+  .inspector-toggle {
+    display: none;
+  }
+
+  html.js .inspector:not(.open) .inspector-body {
+    display: block;
+  }
+}
+
+@media (max-width: 30rem) {
+  .player-bar {
+    gap: 0.3rem;
+  }
+
+  .scrub {
+    margin: 0 0.15rem;
+  }
+
+  .caption {
+    min-height: 12.5rem;
+  }
+}
+
+/* Only decoration moves by CSS. All real movement comes from the position. */
+@media (prefers-reduced-motion: no-preference) {
+  .cell-fill,
+  .plate,
+  .station,
+  .actor-box,
+  .stage .cell text {
+    transition:
+      fill 0.25s,
+      fill-opacity 0.25s,
+      stroke 0.25s;
+  }
+
+  .cell-ring {
+    transition: opacity 0.2s;
+  }
+}
+
+@media (forced-colors: active) {
+  .stage {
+    forced-color-adjust: none;
+  }
+}
