@@ -32,6 +32,11 @@ jobs:
       - run: npm run check:shell
       - name: OpenSSL lab from a clean state
         run: ./labs/openssl/setup.sh && ./labs/openssl/check.sh && ./labs/openssl/cleanup.sh
+      - name: Network namespace and VLAN labs from a clean state
+        run: |
+          for lab in netns vlan; do
+            sudo "./labs/$lab/setup.sh" && sudo "./labs/$lab/check.sh" && sudo "./labs/$lab/cleanup.sh"
+          done
 
   browser:
     name: Browser tests at ${{ matrix.base }}

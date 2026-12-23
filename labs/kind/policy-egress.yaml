@@ -1,0 +1,13 @@
+# The client may only talk to web. This forgets something: DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: client-egress
+  namespace: atlas
+spec:
+  podSelector:
+    matchLabels: { app: client }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: web } } }]
+      ports: [{ port: 8080, protocol: TCP }]
