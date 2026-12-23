@@ -1,0 +1,72 @@
+---
+import { render } from 'astro:content';
+import type { GetStaticPaths } from 'astro';
+import Base from '../../layouts/Base.astro';
+import Check from '../../components/Check.astro';
+import LayerStack from '../../components/LayerStack.astro';
+import Link from '../../components/Link.astro';
+import Note from '../../components/Note.astro';
+import Rows from '../../components/Rows.astro';
+import SceneFigure from '../../components/SceneFigure.astro';
+import Table from '../../components/Table.astro';
+import Term from '../../components/Term.astro';
+import Terminal from '../../components/Terminal.astro';
+import { SITE } from '../../data/site';
+import { href } from '../../lib/paths';
+import { writtenLessons, type WrittenLesson } from '../../lib/lessons';
+
+interface Props {
+  item: WrittenLesson;
+  before: WrittenLesson | undefined;
+  after: WrittenLesson | undefined;
+}
+
+export const getStaticPaths = (async () => {
+  const all = await writtenLessons();
+  return all.map((item, i) => ({ params: { slug: item.lesson.slug }, props: { item, before: all[i - 1], after: all[i + 1] } }));
+}) satisfies GetStaticPaths;
+
+const { item, before, after } = Astro.props;
+const { lesson, entry } = item;
+const { Content, headings } = await render(entry);
+const contents = headings.filter((h) => h.depth === 2);
+const components = { a: Link, table: Table, Check, Note, Rows, SceneFigure, Term, Terminal };
+---
+<Base title={`${lesson.title} | ${SITE.name}`} description={entry.data.description}>
+  <article>
+    <header class="lesson-head wrap">
+      <div>
+        <p class="lesson-kicker">Lesson {lesson.number}</p>
+        <h1>{lesson.title}</h1>
+        <p class="lesson-lead">{lesson.summary}</p>
+        <p class="lesson-facts">
+          <LayerStack layers={lesson.layers} />
+          <span>{entry.data.minutes} minutes</span>
+          <span>Facts checked on <time datetime={entry.data.checked}>{entry.data.checked}</time></span>
+        </p>
+      </div>
+      <nav class="contents" aria-labelledby="contents-title">
+        <p id="contents-title">On this page</p>
+        <ul>
+          {contents.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}
+          <li><a href="#further-reading">Further reading</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <div class="prose wrap">
+      <Content components={components} />
+      <h2 id="further-reading">Further reading</h2>
+      <ul class="reading">
+        {entry.data.reading.map((r) => <li><a href={r.url} rel="noopener">{r.title}</a> <span>{r.note}</span></li>)}
+      </ul>
+      <p class="lesson-done needs-js"><button type="button" class="btn" id="mark-done" value={lesson.slug} aria-pressed="false">Mark this lesson as done</button></p>
+    </div>
+  </article>
+
+  <nav class="pager wrap" aria-label="Lessons">
+    {before && <a class="pager-before" href={href(`/lessons/${before.lesson.slug}/`)}><span>Previous lesson</span>{before.lesson.number}. {before.lesson.title}</a>}
+    {after && <a class="pager-after" href={href(`/lessons/${after.lesson.slug}/`)}><span>Next lesson</span>{after.lesson.number}. {after.lesson.title}</a>}
+    {!after && <a class="pager-after" href={href('/#lessons')}><span>More to come</span>All lessons</a>}
+  </nav>
+</Base>

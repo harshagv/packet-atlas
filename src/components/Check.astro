@@ -1,0 +1,10 @@
+---
+/** A question with a hidden answer. Works without JavaScript. */
+interface Props {
+  q: string;
+}
+---
+<details class="check">
+  <summary>{Astro.props.q}</summary>
+  <div class="check-answer"><slot /></div>
+</details>

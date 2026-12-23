@@ -1,0 +1,13 @@
+---
+import { GLOSSARY } from '../data/glossary';
+import { href } from '../lib/paths';
+
+/** A word with a definition. A plain link to the glossary, with a hover card on top. */
+interface Props {
+  id: string;
+}
+const { id } = Astro.props;
+const entry = GLOSSARY[id];
+if (!entry) throw new Error(`No glossary term "${id}". Add it to src/data/glossary.ts`);
+---
+<a class="term" href={href(`/glossary/#${id}`)} data-def={entry.means}><slot>{entry.term}</slot></a>

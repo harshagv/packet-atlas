@@ -1,0 +1,12 @@
+---
+import Base from '../layouts/Base.astro';
+import { SITE } from '../data/site';
+import { href } from '../lib/paths';
+---
+<Base title={`Page not found | ${SITE.name}`} description="This page does not exist." hidden>
+  <div class="missing wrap">
+    <h1>No route to this page</h1>
+    <p>The server answered, so your connection is fine. This address does not lead anywhere: HTTP status 404.</p>
+    <p><a class="btn solid" href={href('/')}>Go to the home page</a></p>
+  </div>
+</Base>

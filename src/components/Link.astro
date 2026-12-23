@@ -1,0 +1,11 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+import { href as withBase } from '../lib/paths';
+
+/** Markdown links. Site paths get the base path, other sites get a safe rel. */
+type Props = HTMLAttributes<'a'>;
+const { href, ...rest } = Astro.props;
+const target = String(href ?? '');
+const internal = target.startsWith('/') && !target.startsWith('//');
+---
+<a href={internal ? withBase(target) : target} rel={/^https?:/.test(target) ? 'noopener' : undefined} {...rest}><slot /></a>

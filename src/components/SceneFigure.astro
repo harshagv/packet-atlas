@@ -1,0 +1,39 @@
+---
+import Player from '../engine/Player';
+import { describeStep } from '../engine/describe';
+import { stepHash } from '../engine/links';
+import { SCENES } from '../scenes';
+import Rich from './Rich.astro';
+
+/** An animation, plus the same story as text. The text is what readers without JavaScript get. */
+interface Props {
+  id: string;
+}
+const scene = SCENES[Astro.props.id];
+if (!scene) throw new Error(`No scene "${Astro.props.id}" in src/scenes/index.ts`);
+const key = scene.id.toLowerCase();
+---
+<figure class="scene" id={key} aria-labelledby={`${key}-question`}>
+  <figcaption class="scene-question" id={`${key}-question`}>{scene.question}</figcaption>
+  <Player client:visible={{ rootMargin: '300px' }} scene={scene} />
+  <div class="transcript">
+    <button type="button" class="transcript-toggle needs-js" aria-expanded="false" aria-controls={`${key}-text`}>Read this animation as text</button>
+    <div class="transcript-body" id={`${key}-text`}>
+      {scene.views.map((view) =>
+        view.tracks.map((track) => (
+          <section>
+            <h3>{scene.views.length > 1 ? `${view.label}: ${track.label}` : track.label}</h3>
+            <ol>
+              {track.steps.map((step, index) => (
+                <li id={stepHash(scene, { view: view.id, track: track.id, index })}>
+                  <strong>{step.title}.</strong> <Rich text={step.caption} />
+                  <span class="transcript-extra">{describeStep(view, track, index)}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )),
+      )}
+    </div>
+  </div>
+</figure>

@@ -1,0 +1,10 @@
+---
+/** A short aside: something dated, vendor-specific or easy to get wrong. */
+interface Props {
+  title: string;
+}
+---
+<aside class="note" aria-label={Astro.props.title}>
+  <p class="note-title">{Astro.props.title}</p>
+  <slot />
+</aside>

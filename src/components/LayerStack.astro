@@ -1,0 +1,19 @@
+---
+import { LAYERS } from '../engine/layers';
+import { LAYER_IDS, type LayerId } from '../engine/types';
+
+/** Five bars, one per layer. The filled ones are the layers in question. */
+interface Props {
+  layers: LayerId[];
+}
+const { layers } = Astro.props;
+const names = LAYER_IDS.filter((id) => layers.includes(id)).map((id) => LAYERS[id].code);
+---
+<span class="layer-stack">
+  <svg viewBox="0 0 26 24" width="26" height="24" aria-hidden="true">
+    {LAYER_IDS.map((id, i) => (
+      <rect class={`l-${id} ${layers.includes(id) ? 'in' : 'out'}`} x="0.5" y={i * 5 + 0.5} width="25" height="3" />
+    ))}
+  </svg>
+  <span class="layer-names"><span class="visually-hidden">Layers: </span>{names.length === LAYER_IDS.length ? 'All' : names.join(', ')}</span>
+</span>

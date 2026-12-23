@@ -1,0 +1,31 @@
+---
+import Base from '../layouts/Base.astro';
+import { GLOSSARY } from '../data/glossary';
+import { lessonBySlug } from '../data/lessons';
+import { SITE } from '../data/site';
+import { href } from '../lib/paths';
+import { writtenLessons } from '../lib/lessons';
+
+const written = new Set((await writtenLessons()).map((w) => w.lesson.slug));
+const terms = Object.entries(GLOSSARY).sort(([, a], [, b]) => a.term.localeCompare(b.term, 'en'));
+---
+<Base title={`Glossary | ${SITE.name}`} description="Short, plain definitions of the networking and security terms used in the lessons.">
+  <div class="glossary wrap">
+    <h1>Glossary</h1>
+    <p class="glossary-intro">Each term in one or two sentences. In a lesson, point at an underlined term to see its definition there.</p>
+    <dl>
+      {terms.map(([id, t]) => {
+        const lesson = lessonBySlug(t.lesson);
+        return (
+          <div id={id}>
+            <dt>{t.term}</dt>
+            <dd>
+              {t.means}{' '}
+              {written.has(lesson.slug) && <a href={href(`/lessons/${lesson.slug}/`)}>Lesson {lesson.number}: {lesson.title}</a>}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  </div>
+</Base>

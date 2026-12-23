@@ -1,0 +1,25 @@
+---
+import Rich from './Rich.astro';
+
+/** A three-column table that turns into labelled blocks on a phone. */
+interface Props {
+  label: string;
+  columns: string[];
+  rows: string[][];
+}
+const { label, columns, rows } = Astro.props;
+---
+<table class="rows" role="table" aria-label={label}>
+  <thead role="rowgroup">
+    <tr role="row">{columns.map((c) => <th scope="col" role="columnheader">{c}</th>)}</tr>
+  </thead>
+  <tbody role="rowgroup">
+    {rows.map((row) => (
+      <tr role="row">
+        {row.map((cell, i) => (
+          <td role="cell"><span class="rows-label" aria-hidden="true">{columns[i]}</span><Rich text={cell} /></td>
+        ))}
+      </tr>
+    ))}
+  </tbody>
+</table>
