@@ -1,0 +1,64 @@
+---
+import CaseView from '../components/CaseView.astro';
+import Link from '../components/Link.astro';
+import Rich from '../components/Rich.astro';
+import Base from '../layouts/Base.astro';
+import { CASES, CASE_COUNT, QUICK } from '../data/cases';
+import { SITE } from '../data/site';
+import { lessonLink } from '../lib/case-links';
+
+const numbers = new Map(CASES.flatMap((group) => group.cases).map((c, i) => [c.id, i + 1]));
+---
+<Base title={`Casebook | ${SITE.name}`} description={`${CASE_COUNT} broken networks to practise on, with hints, answers and the command that proves each one, and ${QUICK.length} quick questions.`}>
+  <div class="casebook wrap">
+    <header class="casebook-head">
+      <h1>Casebook</h1>
+      <p class="lesson-lead">{CASE_COUNT} things that go wrong in real networks, and how to prove each one.</p>
+      <p class="casebook-how">
+        A case begins with what you would see. Take a hint if you are stuck. Say your answer aloud before you open the one here, together with the command that would prove it.
+      </p>
+      <p class="casebook-how small">
+        The outputs come from test networks. They are shortened, and names and addresses are changed. Where one was written by hand, it says so.
+      </p>
+      <p class="casebook-tools needs-js">
+        <button type="button" class="btn solid" id="random-case">Give me a case</button>
+        <span id="solved-count" role="status"></span>
+      </p>
+    </header>
+
+    <nav class="contents casebook-nav" aria-labelledby="contents-title">
+      <p id="contents-title">On this page</p>
+      <ul>
+        {CASES.map((group) => <li><a href={`#${group.id}`}>{group.title}</a></li>)}
+        <li><a href="#quick">Quick questions</a></li>
+      </ul>
+    </nav>
+
+    <div class="casebook-body">
+      {CASES.map((group) => (
+        <section aria-labelledby={group.id}>
+          <h2 id={group.id}>{group.title}</h2>
+          <p class="casebook-intro">{group.intro}</p>
+          {group.cases.map((item) => <CaseView item={item} number={numbers.get(item.id) ?? 0} />)}
+        </section>
+      ))}
+
+      <section aria-labelledby="quick">
+        <h2 id="quick">Quick questions</h2>
+        <p class="casebook-intro">{QUICK.length} questions for repetition. Try to answer each in two or three sentences.</p>
+        {QUICK.map((item) => {
+          const link = lessonLink(item.read);
+          return (
+            <details class="check" id={`quick-${item.id}`}>
+              <summary><Rich text={item.q} /></summary>
+              <div class="check-answer">
+                <p><Rich text={item.a} /></p>
+                <p><Link href={link.href}>{link.text}</Link></p>
+              </div>
+            </details>
+          );
+        })}
+      </section>
+    </div>
+  </div>
+</Base>

@@ -1,7 +1,7 @@
 ---
-/** A command the reader can copy, and what it prints. */
+/** A command the reader can copy, and what it prints. Without a command, only the output. */
 interface Props {
-  command: string;
+  command?: string;
   output?: string;
   /** Only when it matters: where this command exists. */
   os?: string;
@@ -9,10 +9,12 @@ interface Props {
 const { command, output, os } = Astro.props;
 ---
 <div class="terminal">
-  <div class="terminal-command">
-    <pre tabindex="0"><code>{command}</code></pre>
-    <button type="button" class="copy needs-js" data-copy={command}>Copy</button>
-  </div>
-  {os && <p class="terminal-os">{os}</p>}
+  {command && (
+    <div class="terminal-command">
+      <pre tabindex="0"><code>{command}</code></pre>
+      <button type="button" class="copy needs-js" data-copy={command}>Copy</button>
+    </div>
+  )}
+  {os && <p class:list={['terminal-os', !command && 'alone']}>{os}</p>}
   {output && <pre class="terminal-output" tabindex="0"><samp>{output.replace(/^\n|\s+$/g, '')}</samp></pre>}
 </div>

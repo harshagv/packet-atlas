@@ -16,6 +16,7 @@ const url = new URL(Astro.url.pathname, Astro.site).href;
 const here = sitePath(Astro.url.pathname);
 const nav = [
   { path: '/#lessons', label: 'Lessons', current: here.startsWith('/lessons/') },
+  { path: '/cases/', label: 'Cases', current: here === '/cases/' },
   { path: '/glossary/', label: 'Glossary', current: here === '/glossary/' },
 ];
 ---
@@ -49,7 +50,7 @@ const nav = [
             <rect class="l-l3" x="0" y="13.7" width="17.5" height="3.4" />
             <rect class="l-l2" x="0" y="18.1" width="21" height="3.4" />
           </svg>
-          {SITE.name}
+          <span>{SITE.name}</span>
         </a>
         <nav aria-label="Main">
           {nav.map((item) => <a href={href(item.path)} aria-current={item.current ? 'page' : undefined}>{item.label}</a>)}
@@ -81,7 +82,7 @@ const nav = [
 
     <dialog id="search" class="search" aria-label="Search" data-index={href('/search.json')}>
       <div class="search-box">
-        <label for="search-input" class="visually-hidden">Search lessons, animations and glossary</label>
+        <label for="search-input" class="visually-hidden">Search lessons, animations, cases and glossary</label>
         <input id="search-input" type="search" placeholder="Search lessons, steps and terms" autocomplete="off" spellcheck="false" />
         <button type="button" class="btn" id="close-search">Close</button>
       </div>

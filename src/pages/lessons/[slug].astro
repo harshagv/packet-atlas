@@ -14,6 +14,7 @@ import Table from '../../components/Table.astro';
 import Term from '../../components/Term.astro';
 import Terminal from '../../components/Terminal.astro';
 import { SITE } from '../../data/site';
+import { casesFor } from '../../lib/case-links';
 import { href } from '../../lib/paths';
 import { writtenLessons, type WrittenLesson } from '../../lib/lessons';
 
@@ -32,6 +33,7 @@ const { item, before, after } = Astro.props;
 const { lesson, entry } = item;
 const { Content, headings } = await render(entry);
 const contents = headings.filter((h) => h.depth === 2);
+const cases = casesFor(lesson.slug);
 const components = { a: Link, pre: Sample, table: Table, Check, CidrTool, Note, Rows, SceneFigure, Term, Terminal };
 ---
 <Base title={`${lesson.title} | ${SITE.name}`} description={entry.data.description}>
@@ -51,6 +53,7 @@ const components = { a: Link, pre: Sample, table: Table, Check, CidrTool, Note, 
         <p id="contents-title">On this page</p>
         <ul>
           {contents.map((h) => <li><a href={`#${h.slug}`}>{h.text}</a></li>)}
+          {cases.length > 0 && <li><a href="#cases">Cases to practise on</a></li>}
           <li><a href="#further-reading">Further reading</a></li>
         </ul>
       </nav>
@@ -58,6 +61,15 @@ const components = { a: Link, pre: Sample, table: Table, Check, CidrTool, Note, 
 
     <div class="prose wrap">
       <Content components={components} />
+      {cases.length > 0 && (
+        <>
+          <h2 id="cases">Cases to practise on</h2>
+          <p>Each one begins with what you would see. Hints and the answer are hidden.</p>
+          <ul>
+            {cases.map((c) => <li><Link href={`/cases/#${c.id}`}>{c.title}</Link></li>)}
+          </ul>
+        </>
+      )}
       <h2 id="further-reading">Further reading</h2>
       <ul class="reading">
         {entry.data.reading.map((r) => <li><a href={r.url} rel="noopener">{r.title}</a> <span>{r.note}</span></li>)}
@@ -69,6 +81,6 @@ const components = { a: Link, pre: Sample, table: Table, Check, CidrTool, Note, 
   <nav class="pager wrap" aria-label="Lessons">
     {before && <a class="pager-before" href={href(`/lessons/${before.lesson.slug}/`)}><span>Previous lesson</span>{before.lesson.number}. {before.lesson.title}</a>}
     {after && <a class="pager-after" href={href(`/lessons/${after.lesson.slug}/`)}><span>Next lesson</span>{after.lesson.number}. {after.lesson.title}</a>}
-    {!after && <a class="pager-after" href={href('/#lessons')}><span>More to come</span>All lessons</a>}
+    {!after && <a class="pager-after" href={href('/cases/')}><span>What comes next</span>The casebook</a>}
   </nav>
 </Base>

@@ -1,0 +1,51 @@
+---
+import type { Case, Shown } from '../data/cases';
+import { LAYERS } from '../engine/layers';
+import { lessonLink } from '../lib/case-links';
+import Hints from './Hints.astro';
+import LayerStack from './LayerStack.astro';
+import Link from './Link.astro';
+import Rich from './Rich.astro';
+import Terminal from './Terminal.astro';
+
+/** One case: what you see, then hints, then the answer. Works without JavaScript. */
+interface Props {
+  item: Case;
+  number: number;
+}
+const { item, number } = Astro.props;
+const layer = LAYERS[item.layer];
+const terminal = ({ command, output, example }: Shown) => ({
+  ...(command === undefined ? {} : { command }),
+  ...(output === undefined ? {} : { output }),
+  ...(example ? { os: 'An example, written by hand' } : {}),
+});
+---
+<article class="case" id={item.id} data-case={item.id} aria-labelledby={`${item.id}-title`}>
+  <p class="case-number">Case {number}<span class="lesson-flag done-flag" hidden>Solved</span></p>
+  <h3 id={`${item.id}-title`}>{item.title}</h3>
+  <p><Rich text={item.story} /></p>
+  {item.shown && <Terminal {...terminal(item.shown)} />}
+  <Hints hints={item.hints} />
+  <details class="answer">
+    <summary>Show the answer</summary>
+    <div class="answer-body">
+      {item.answer.map((text) => <p><Rich text={text} /></p>)}
+      {item.steps && <ol>{item.steps.map((text) => <li><Rich text={text} /></li>)}</ol>}
+      <h4>Confirm it</h4>
+      <Terminal {...terminal(item.confirm)} />
+      <p><Rich text={item.confirm.means} /></p>
+      <h4>What to do</h4>
+      <p><Rich text={item.fix} /></p>
+      <h4>Read more</h4>
+      <ul>
+        {item.read.map((to) => {
+          const link = lessonLink(to);
+          return <li><Link href={link.href}>{link.text}</Link></li>;
+        })}
+      </ul>
+      <p class="case-layer"><LayerStack layers={[item.layer]} /> <span>The key to this case is at layer {layer.code.replace('L', '')}: {layer.name.toLowerCase()}.</span></p>
+      <p class="needs-js"><button type="button" class="btn case-solve" value={item.id} aria-pressed="false">Mark as solved</button></p>
+    </div>
+  </details>
+</article>

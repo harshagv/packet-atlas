@@ -1,0 +1,15 @@
+---
+import Rich from './Rich.astro';
+
+/** Hints that open one after another: each one sits inside the one before it. */
+interface Props {
+  hints: readonly string[];
+  at?: number;
+}
+const { hints, at = 0 } = Astro.props;
+---
+<details class="hint">
+  <summary>{at === 0 ? 'Take a hint' : 'Take another hint'} <span>({at + 1} of {hints.length})</span></summary>
+  <p><Rich text={hints[at] ?? ''} /></p>
+  {at + 1 < hints.length && <Astro.self hints={hints} at={at + 1} />}
+</details>

@@ -5,6 +5,7 @@ import Rich from '../components/Rich.astro';
 import Journey from '../engine/Journey';
 import { LAYERS } from '../engine/layers';
 import { LAYER_IDS } from '../engine/types';
+import { CASE_COUNT } from '../data/cases';
 import { LESSONS, PATHS, PATH_IDS } from '../data/lessons';
 import { SITE } from '../data/site';
 import { href } from '../lib/paths';
@@ -52,7 +53,7 @@ const journey = A1.views[0].tracks[0].steps;
   <section class="index wrap" id="lessons" aria-labelledby="lessons-title">
     <h2 id="lessons-title">Twenty-three lessons, two routes</h2>
     <p class="index-intro">
-      Read them in order, or follow the route for your work. {written.size} of {LESSONS.length} are finished. The rest are being written and appear here when they are ready.
+      Read them in order, or follow the route for your work. Each lesson takes about 20 minutes and has an animation that you can stop, step through and break.
     </p>
 
     <form id="filters" class="filters needs-js" aria-label="Filter lessons">
@@ -103,5 +104,13 @@ const journey = A1.views[0].tracks[0].steps;
         );
       })}
     </ol>
+  </section>
+
+  <section class="journey-end wrap">
+    <h2>Then try to repair something.</h2>
+    <p>
+      The casebook has {CASE_COUNT} broken networks. Each begins with what you would see: an error, a slow page, a line in a log. Hints come one at a time, and every answer has a command that proves it.
+    </p>
+    <p><a class="btn" href={href('/cases/')}>Open the casebook</a></p>
   </section>
 </Base>

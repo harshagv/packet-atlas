@@ -1,4 +1,4 @@
-import { load, loadDone, save, saveDone } from './store';
+import { load, loadMarks, save, saveMarks } from './store';
 
 const $ = <T extends HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
 const root = document.documentElement;
@@ -129,7 +129,7 @@ showStep();
 addEventListener('hashchange', showStep);
 
 /* Progress. */
-const done = loadDone();
+const done = loadMarks('done');
 const mark = $<HTMLButtonElement>('mark-done');
 const showDone = (): void => {
   for (const item of document.querySelectorAll<HTMLElement>('[data-lesson]')) {
@@ -146,10 +146,85 @@ const showDone = (): void => {
 };
 mark?.addEventListener('click', () => {
   if (!done.delete(mark.value)) done.add(mark.value);
-  saveDone(done);
+  saveMarks('done', done);
   showDone();
 });
 showDone();
+
+/* The casebook: which cases are solved, and one at random. */
+const random = $<HTMLButtonElement>('random-case');
+if (random) {
+  const cases = [...document.querySelectorAll<HTMLElement>('[data-case]')];
+  const solved = loadMarks('solved');
+  const show = (): void => {
+    let count = 0;
+    for (const item of cases) {
+      const is = solved.has(item.id);
+      if (is) count += 1;
+      const flag = item.querySelector<HTMLElement>('.done-flag');
+      if (flag) flag.hidden = !is;
+      const button = item.querySelector<HTMLButtonElement>('.case-solve');
+      button?.setAttribute('aria-pressed', String(is));
+      if (button) button.textContent = is ? 'Solved. Mark as not solved' : 'Mark as solved';
+    }
+    const status = $('solved-count');
+    if (status) status.textContent = `${count} of ${cases.length} solved`;
+  };
+  document.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('.case-solve');
+    if (!button) return;
+    if (!solved.delete(button.value)) solved.add(button.value);
+    saveMarks('solved', solved);
+    show();
+  });
+  random.addEventListener('click', () => {
+    const here = location.hash.slice(1);
+    const open = cases.filter((item) => !solved.has(item.id) && item.id !== here);
+    const pick = (open.length > 0 ? open : cases)[Math.floor(Math.random() * (open.length || cases.length))];
+    if (!pick) return;
+    location.hash = pick.id;
+    // Screen readers and the Tab key continue from the case, not from the button.
+    const title = pick.querySelector('h3');
+    title?.setAttribute('tabindex', '-1');
+    title?.focus({ preventScroll: true });
+  });
+  show();
+}
+
+/* The glossary: show only the terms that contain what was typed. */
+const find = $<HTMLInputElement>('glossary-filter');
+if (find) {
+  const terms = [...document.querySelectorAll<HTMLElement>('[data-find]')];
+  const groups = [...document.querySelectorAll<HTMLElement>('.glossary section')];
+  const show = (): void => {
+    const words = find.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let count = 0;
+    for (const item of terms) {
+      item.hidden = !words.every((word) => item.dataset['find']?.includes(word));
+      if (!item.hidden) count += 1;
+    }
+    for (const group of groups) group.hidden = !group.querySelector('[data-find]:not([hidden])');
+    const status = $('glossary-count');
+    if (status) status.textContent = count === 0 ? 'No term contains this' : `${count} ${count === 1 ? 'term' : 'terms'}`;
+  };
+  find.addEventListener('input', show);
+  // A link to a term that is filtered out would lead nowhere.
+  addEventListener('hashchange', () => {
+    if (!find.value) return;
+    find.value = '';
+    show();
+    $(location.hash.slice(1))?.scrollIntoView();
+  });
+  if (find.value) show();
+}
+
+/* A link to a question opens it. */
+const openTarget = (): void => {
+  const target = location.hash.length > 1 ? $(decodeURIComponent(location.hash.slice(1))) : null;
+  if (target instanceof HTMLDetailsElement) target.open = true;
+};
+openTarget();
+addEventListener('hashchange', openTarget);
 
 /* The lesson index: one path, one layer, or everything. */
 const filters = document.querySelector<HTMLFormElement>('#filters');

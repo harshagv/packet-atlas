@@ -1,0 +1,304 @@
+---
+description: Latency, bandwidth, loss and bufferbloat with measured numbers. How to split a network problem in half, which tool answers which question, and how to read a capture.
+minutes: 20
+checked: 2026-12-24
+keywords: [performance, troubleshooting, latency, bandwidth, throughput, jitter, packet loss, bufferbloat, round trip, time to first byte, ttfb, percentile, p99, curl -w, ping, mtr, ss, nc, netcat, tcpdump, wireshark, pcap, iperf3, openssl s_client, packet capture, slow, debugging, method]
+reading:
+  - title: 'curl(1): write-out'
+    url: https://curl.se/docs/manpage.html#-w
+    note: Every value that “-w” can print, with its exact meaning.
+  - title: 'ping(8)'
+    url: https://man7.org/linux/man-pages/man8/ping.8.html
+    note: The Linux version, and what “mdev” in the last line means.
+  - title: iperf3 user documentation
+    url: https://software.es.net/iperf/invoking.html
+    note: All options of the speed test, from the team that writes it.
+  - title: 'tcpdump(1)'
+    url: https://www.tcpdump.org/manpages/tcpdump.1.html
+    note: The section “Output format” explains every part of a line.
+  - title: 'Wireshark: TCP analysis'
+    url: https://www.wireshark.org/docs/wsug_html_chunked/ChAdvTCPAnalysis.html
+    note: What Wireshark means by retransmission, out of order and duplicate ACK.
+  - title: 'RFC 6349: Framework for TCP Throughput Testing'
+    url: https://www.rfc-editor.org/rfc/rfc6349
+    note: How to measure throughput properly, and what limits it.
+  - title: 'RFC 8289: Controlled Delay Active Queue Management'
+    url: https://www.rfc-editor.org/rfc/rfc8289
+    note: Explains good and bad queues, and one cure for bufferbloat.
+  - title: 'RFC 3393: IP Packet Delay Variation'
+    url: https://www.rfc-editor.org/rfc/rfc3393
+    note: Why the word “jitter” is not exact, and what to measure in its place.
+  - title: Bufferbloat project
+    url: https://www.bufferbloat.net/projects/bloat/wiki/Introduction/
+    note: Background and tests, by the people who made the problem known.
+---
+
+## In one minute
+
+"The network is slow" can mean five different things, and each has its own cure. First find out which one you have, with numbers. For a web request, one command splits the total time into DNS, TCP, TLS, server and download. For a connection that fails, one test in the middle tells you whether to look at the network below or at the application above. Always measure from the place where the problem is. And change one thing at a time.
+
+## Animation
+
+One request, measured with `curl -w`. Watch where the time goes, then choose a slow one above the picture and find the longest bar.
+
+<SceneFigure id="A26" />
+
+## How it works
+
+### Five meanings of "slow"
+
+| Word | What it is | What it feels like |
+| --- | --- | --- |
+| <Term id="latency">Latency</Term> | How long one packet is on its way. A <Term id="rtt">round trip</Term> is the way there and back | Every click takes a moment, even on a small page |
+| <Term id="bandwidth">Bandwidth</Term> | How much the line could carry in a second | Large files take long |
+| <Term id="throughput">Throughput</Term> | How much really arrives in a second | "I pay for 200 Mbit/s and get 9" |
+| <Term id="jitter">Jitter</Term> | How much the latency changes from packet to packet | A voice breaks up, although the line is fast |
+| <Term id="packet-loss">Packet loss</Term> | The share of packets that never arrive | Good moments and long pauses |
+
+Think of a road. Latency is its length. Bandwidth is the number of lanes. More lanes do not make the road shorter. This is why a small page from a distant server stays slow on the fastest line. It needs four round trips or more, and hardly any bandwidth.
+
+### Loss and distance together
+
+A single TCP connection slows down each time a packet is lost, and it recovers in steps of one round trip. So loss hurts more the farther away you are. We measured one connection over a line of 200 Mbit/s:
+
+| Round trip | No loss | 1 packet in 100 lost |
+| --- | --- | --- |
+| 20 ms | 190 Mbit/s | 8.7 Mbit/s |
+| 160 ms | 155 Mbit/s | 2.4 Mbit/s |
+
+One percent sounds harmless. Here it takes away more than nine tenths of the speed. A line with twice the bandwidth would not change the right column at all.
+
+### Bufferbloat: when a full line makes everything slow
+
+Every router has a buffer for packets that must wait. A large one sounds like a good thing. But TCP sends faster until something is lost, so it fills the buffer first. From then on, every other packet has to wait behind it. This is <Term id="bufferbloat">bufferbloat</Term>.
+
+We measured it on a line of 20 Mbit/s, with one long upload:
+
+| | Ping | Upload |
+| --- | --- | --- |
+| Line idle | 14 ms | none |
+| Upload, large buffer | 214 ms, and after three seconds 351 ms | 19.0 Mbit/s |
+| Upload, small buffer | 23 to 36 ms | 18.9 Mbit/s |
+
+The upload gained nothing from the large buffer. A video call on the same line would have become useless.
+
+The cure is a router that notices when packets wait too long, and drops one early. TCP then slows down before the queue grows. This is called <Term id="aqm">active queue management</Term>. FQ-CoDel is a common kind. It also keeps a small queue for each connection, so that a call does not have to wait behind an upload. In many home routers it is a setting called "smart queue".
+
+### A method: cut the problem in half
+
+You do not have to test everything. Test in the middle and throw away the half that works.
+
+1. **Describe it exactly.** Which machine calls which name and port? What is the error, word for word? Always or sometimes? Since when? What was changed?
+2. **Go to the machine that has the problem.** Your laptop has another route, another DNS server and other firewall rules.
+3. **Name.** `getent hosts www.example.com` must give the address you expect.
+4. **Port. This is the middle.** `nc -vz -w3 www.example.com 443` has three possible results.
+5. **It times out:** go down. A filter, a route, or the way back. Capture on both ends.
+6. **It is refused:** the machine is there. Look for the program, with `sudo ss -ltnp`.
+7. **It is open:** go up. First TLS, with `openssl s_client`. Then the request, with `curl -v`.
+8. **It works, but slowly:** `curl -w`, and look for the longest step.
+
+After each test, say what you now know for certain. After each change, run the same test again from the same place.
+
+### Which tool answers which question?
+
+<Rows
+  label="Tools and the question each one answers"
+  columns={['Question', 'Tool', 'What it does not tell you']}
+  rows={[
+    ['How long is a round trip, and does it change?', '`ping -c 20 www.example.com`', 'Whether a port is open. Many networks also block ping'],
+    ['On which part of the path does the delay begin?', '`mtr -rwn -c 20 www.example.com`', 'The way back, which can be a different one'],
+    ['Is this port open, closed or filtered?', '`nc -vz -w3 www.example.com 443`', 'Whether the program behind it works. For UDP, hardly anything'],
+    ['Which connections does this machine have, and in which state?', '`ss -tanp`, `ss -ltnp`', 'What happens on the other side'],
+    ['How healthy is one connection?', '`ss -tin dst 203.0.113.10`', 'Why packets are lost. It shows only `rtt`, `cwnd` and `retrans`'],
+    ['Is the certificate complete, and for which name?', '`openssl s_client -connect www.example.com:443 -servername www.example.com`', 'Whether browsers trust it. They have a list of their own'],
+    ['Which step of a request takes the time?', '`curl -w`, as in the animation', 'Why the application is slow'],
+    ['How much can the line carry?', '`iperf3 -c 192.168.1.30`', 'How fast your application is'],
+    ['What is really on the wire?', "`sudo tcpdump -ni any 'host 203.0.113.10'`", 'The content, if it is encrypted'],
+  ]}
+/>
+
+### Read a capture in four questions
+
+A <Term id="packet-capture">capture</Term> looks like a wall of numbers. You need only four answers from it. This one is a request to a slow application. The options are left out, and the clock starts at the first packet.
+
+```text
+0.000000 10.0.1.10.59568 > 10.0.1.1.80: Flags [S], seq 1995626094
+0.012636 10.0.1.1.80 > 10.0.1.10.59568: Flags [S.], seq 766251029, ack 1995626095
+0.025074 10.0.1.10.59568 > 10.0.1.1.80: Flags [.], ack 1
+0.025083 10.0.1.10.59568 > 10.0.1.1.80: Flags [P.], seq 1:73, length 72: GET / HTTP/1.1
+0.036560 10.0.1.1.80 > 10.0.1.10.59568: Flags [.], ack 73
+0.342168 10.0.1.1.80 > 10.0.1.10.59568: Flags [P.], seq 1:61, length 60: HTTP/1.1 200 OK
+0.342227 10.0.1.1.80 > 10.0.1.10.59568: Flags [F.], seq 61
+```
+
+1. **Does the first packet get an answer?** `[S]` is followed by `[S.]`, so the port is open. No answer at all would mean a filter or a route. `[R.]` would mean that nothing listens.
+2. **How long is one round trip?** From `[S]` to `[S.]` it is 13 ms. No program is involved here, so this is the network alone.
+3. **Where is the longest pause, and who is silent?** The request leaves at 0.025. At 0.037 the machine confirms that it has arrived. The answer comes at 0.342. These 305 ms belong to the application.
+4. **How does it end?** `[F.]` is a normal goodbye. `[R]` is a sudden end. If the same `seq` numbers appear twice, a packet was lost and sent again.
+
+The third question settles most arguments. The confirmation comes from the operating system, and the answer comes from the application. If the first is fast and the second is slow, the network has done its work.
+
+## For software engineers
+
+**Write the steps of a request into your own log.** Most HTTP libraries can report the time for DNS, connect, TLS and the first byte. With one number for everything, you will have to guess later.
+
+**Look at percentiles and not at the average.** 98 requests take 50 ms, and two take five seconds. The average is 149 ms, and not one user has seen that. The <Term id="percentile">99th percentile</Term> is five seconds, and it leads you to the lost DNS question.
+
+**Give every request an id.** Create it at the edge, pass it on in a header, and write it into every log line. A user can then give you one string, and you find the request on all machines.
+
+**Take away round trips before you buy bandwidth.** Reuse connections. Do not ask for ten things one after another if they can be asked for together. Put copies close to the users.
+
+**Do not begin with a restart.** It removes the evidence, and the fault comes back on another day. Save `ss -tanp`, the last log lines and the time first. That takes ten seconds.
+
+**Set limits on purpose.** Every wait needs a timeout. Every repeat needs a pause that grows, and a last attempt. Otherwise a short fault turns into a flood of your own making. See <a href="/lessons/load-balancing/#timeouts-retries-and-circuit-breakers">lesson 13</a>.
+
+## For security engineers
+
+The same signs can be a fault or an attack. Begin with the harmless explanation, but know what speaks against it.
+
+<Rows
+  label="Fault or attack"
+  columns={['What you see', 'Usually', 'It points to an attack if']}
+  rows={[
+    ['Everything is suddenly slow', 'A backup, a new release, a full line', 'Many unknown senders use the same port, or the packets all have one size'],
+    ['Many half-open connections', 'Lost packets, or a firewall that sees only one direction', 'Their number climbs within seconds, and the senders never finish'],
+    ['One DNS server gives another answer', 'An internal zone, or an old cache entry', 'The address belongs to nobody you know, and only one resolver has it'],
+    ['A certificate warning', 'It has expired, or a clock is wrong', 'Many people in one place see it, and the issuer is unknown'],
+    ['The gateway has a new MAC address', 'A failover, or a new router', 'The address belongs to an ordinary client'],
+    ['A server opens connections to the outside', 'Updates, monitoring', 'The pattern is new, regular, and leads to a name that is a few days old'],
+  ]}
+/>
+
+**A capture is a copy of everything.** It can hold passwords, cookies and private messages. Get permission. Keep it small: `-s 96` saves the headers and little of the content, and a filter saves only one machine. Store it like a password file, and delete it on a fixed day.
+
+**Save first, then repair.** Emptying a cache or restarting a machine destroys traces. Note the time with its time zone. Two logs can be compared only if both clocks are right, so let all machines use the same time servers.
+
+**Never switch the firewall off "just to test".** You learn little, and everything is open. Look at the counters of its rules, or capture on both sides of it. They give the same answer without the risk.
+
+**Remove your scaffolding.** A test rule, a running `iperf3 -s`, a debug container with every tool in it: each one is a door that nobody remembers. Give it an end date when you create it.
+
+**Leave some ICMP alive.** A network that blocks all of it cannot report packets that are too large, and nobody can trace a path in it. See <a href="/lessons/ip-addressing/#icmp-the-networks-error-messages">lesson 4</a>.
+
+## Try it
+
+All output is real, from a private test network on 2026-12-23 and 2026-12-24. Lines are shortened. Measure only machines that are yours, or public sites with a handful of requests.
+
+### Where did the time go?
+
+<Terminal
+  command={`curl -s -o /dev/null -w 'DNS   %{time_namelookup}\\nTCP   %{time_connect}\\nTLS   %{time_appconnect}\\nFirst %{time_starttransfer}\\nTotal %{time_total}\\n' https://www.example.com/`}
+  output={`
+DNS   0.012779
+TCP   0.025669
+TLS   0.040688
+First 0.098899
+Total 0.124249
+`}
+/>
+
+These are the numbers of the animation. Subtract each from the next. TCP minus DNS is 13 ms, about one round trip. First minus TLS is 58 ms. Take away one round trip, and the application needed about 45 ms.
+
+### Ask the line how it is
+
+<Terminal
+  command="ping -c 20 www.example.com"
+  output={`
+20 packets transmitted, 20 received, 0% packet loss, time 1951ms
+rtt min/avg/max/mdev = 12.835/22.233/30.150/4.362 ms
+`}
+/>
+
+The last line is the interesting one. `min` is close to the pure distance. The gap between `min` and `max` is time spent in queues. `mdev` says how much the values vary, so it is a simple measure of jitter. We had added a random delay to this line. On a quiet one, `mdev` is below 1 ms.
+
+### Follow the path
+
+<Terminal
+  command="mtr -rwn -c 10 www.example.com"
+  os="Install it first. On macOS it needs sudo."
+  output={`
+HOST: laptop        Loss%   Snt   Last   Avg  Best  Wrst StDev
+  1.|-- 192.168.1.1   0.0%    10    0.0   0.0   0.0   0.1   0.0
+  2.|-- 192.0.2.1     0.0%    10    6.5   6.6   6.1   7.2   0.3
+  3.|-- 198.51.100.2  0.0%    10   13.4  13.4  12.1  15.0   1.0
+  4.|-- 203.0.113.10  0.0%    10   12.1  13.1  12.1  15.1   1.1
+`}
+/>
+
+`mtr` is traceroute and ping in one. Read the column `Avg` from top to bottom and look for the place where it jumps and stays high. Here the line between the first and the second router adds about 6 ms, and the next one as much again. `Loss%` counts only if it continues to the last line. The casebook has <a href="/cases/#loss-in-the-middle">a case about this</a>.
+
+### Measure your own line
+
+You need two machines of your own. Start `iperf3 -s` on one, run the command on the other, and stop the server afterwards.
+
+<Terminal
+  command="iperf3 -c 192.168.1.30 -t 10"
+  output={`
+[ ID] Interval           Transfer     Bitrate         Retr  Cwnd
+[  5]   0.00-1.00   sec  2.38 MBytes  19.9 Mbits/sec    0    161 KBytes
+[  5]   1.00-2.00   sec  2.62 MBytes  22.0 Mbits/sec    0    277 KBytes
+…
+[  5]   9.00-10.00  sec  2.12 MBytes  17.8 Mbits/sec    0   1.18 MBytes
+[  5]   0.00-10.00  sec  24.5 MBytes  20.5 Mbits/sec    0            sender
+[  5]   0.00-10.52  sec  23.9 MBytes  19.0 Mbits/sec                 receiver
+`}
+/>
+
+The line of the receiver counts. This is the test with the large buffer from above, and you can see the fault. `Cwnd` grows from second to second, but the speed stays the same. All the extra data is waiting in the queue. `-R` tests the other direction, and `-P 8` uses eight connections. With `-u -b 5M`, it sends UDP and reports jitter and loss.
+
+**Try it at home without iperf3.** Let `ping www.example.com` run and start a large upload. If the times rise from 15 ms to several hundred, you have found bufferbloat.
+
+### Save a capture and read it later
+
+<Terminal
+  command={`sudo tcpdump -ni any -s 96 -c 200 -w trouble.pcap 'host 203.0.113.10 and tcp port 443'
+tcpdump -nr trouble.pcap`}
+  output={`
+10 packets captured
+0 packets dropped by kernel
+`}
+/>
+
+The first command stops after 200 packets, or when you press Ctrl-C. The file opens in Wireshark too. Look at the last line of its output: if packets were dropped by the kernel, gaps in the capture prove nothing.
+
+## When it breaks
+
+Sometimes the tool is what misleads you.
+
+<Rows
+  label="When a tool gives the wrong impression"
+  columns={['What it seems to say', 'What is really true', 'Check with']}
+  rows={[
+    ['`ping` gets no answer, so the server is down', 'ICMP is blocked. Nothing else was tested', '`nc -vz -w3 www.example.com 443`'],
+    ['`mtr` loses packets in the middle, so the provider is at fault', 'These routers only limit their own answers', '`mtr -rwn -i 1`, and read the last line'],
+    ['`iperf3` is fast, so the application must be fast', 'It tests the line, with one large stream', '`curl -w` against the application'],
+    ['`iperf3` is slow, so the line is slow', 'Loss or a small window holds back one connection', '`iperf3 -c 192.168.1.30 -P 8`. If it is much faster, look at `Retr`'],
+    ['`curl` is fast on the server, so the users exaggerate', 'You left out the distance and their network', 'The same `curl -w` from where they are'],
+    ['`dig` finds the name, so DNS works', 'Programs also read the hosts file and the system cache', '`getent hosts www.example.com`'],
+    ['The capture shows packets of 20,000 bytes, so the MTU is wrong', 'The network card cuts them later. The capture sees them before that', '`ethtool -k eth0`, and look for `segmentation-offload: on`'],
+    ['The average is good, so everything is good', 'A few very slow requests disappear in it', 'The 99th percentile, and the slowest ten requests'],
+  ]}
+/>
+
+**Now practise.** The <a href="/cases/">casebook</a> has 34 cases. Each begins with what you would see, gives hints one at a time, and ends with the command that proves the answer. If you have ten minutes, begin with <a href="/cases/#who-is-slow">three users, three slow pages</a> and <a href="/cases/#a-cannot-reach-b">"Service A cannot talk to service B"</a>.
+
+## Check yourself
+
+<Check q="curl prints: DNS 0.020, TCP 0.180, TLS 0.345, first byte 0.520, total 0.530. What do you tell the person who wants a faster server?">
+A faster server will not help. One round trip takes 160 ms (TCP minus DNS). The step up to the first byte took 175 ms, so the application needed only about 15 ms of it. Bring the content closer, and keep connections open.
+</Check>
+
+<Check q="Video calls break up every evening, as soon as somebody at home uploads photos. The line is fast enough for both. What do you suspect, and how do you prove it?">
+Bufferbloat. The upload fills the queue in the router, and the packets of the call wait behind it. Run `ping` while the upload runs. If the time rises from some 15 ms to several hundred, that is the proof. Look for "smart queue" in the settings of the router.
+</Check>
+
+<Check q="A copy to another continent runs at 2 Mbit/s over a line of 200. There is a little packet loss. Will a line of 500 Mbit/s help?">
+No. The limit is the loss together with the long round trip, not the bandwidth. Find and remove the loss, use several connections at once, or copy to a place that is nearer.
+</Check>
+
+<Check q="In a capture, the request leaves at 0.025. A bare ACK comes back at 0.037 and the answer at 0.342. A colleague blames the network. What do you say?">
+The ACK shows that the network delivered the request within 12 ms, and that the machine is awake. It then took 305 ms until the application had an answer. Look at the application.
+</Check>
+
+<Check q="nc says that port 443 is open. What have you ruled out, and what comes next?">
+DNS, the route, the filters in between and the way back all work, and a program is listening. Next is TLS, with `openssl s_client`, and then the request itself, with `curl -v`.
+</Check>

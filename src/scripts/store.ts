@@ -17,13 +17,14 @@ export function save(key: string, value: string): void {
   }
 }
 
-export function loadDone(): Set<string> {
+/** What the reader has finished: `done` for lessons, `solved` for cases. */
+export function loadMarks(key: 'done' | 'solved'): Set<string> {
   try {
-    const value: unknown = JSON.parse(load('done') ?? '[]');
+    const value: unknown = JSON.parse(load(key) ?? '[]');
     return new Set(Array.isArray(value) ? value.filter((v) => typeof v === 'string') : []);
   } catch {
     return new Set();
   }
 }
 
-export const saveDone = (done: Set<string>): void => save('done', JSON.stringify([...done]));
+export const saveMarks = (key: 'done' | 'solved', marks: Set<string>): void => save(key, JSON.stringify([...marks]));

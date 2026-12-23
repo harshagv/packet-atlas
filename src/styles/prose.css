@@ -110,6 +110,14 @@
   }
 }
 
+/* Three links and two tools fill a phone. The mark stands for the name there. */
+@media (max-width: 30rem) {
+  .site-name span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+
 .site-footer {
   margin-top: 6rem;
   padding-block: 2.25rem 3rem;
@@ -773,6 +781,10 @@ main:focus {
   color: var(--ink-3);
 }
 
+.terminal-os.alone {
+  padding-top: 0.55rem;
+}
+
 .terminal pre.terminal-output {
   padding: 0.8rem 1rem;
   background: var(--sunk);
@@ -928,6 +940,168 @@ html.js .transcript:not(.open) .transcript-body {
   color: var(--ink-2);
 }
 
+/* --------------------------------------------------------------- casebook */
+
+.casebook {
+  display: grid;
+  gap: 2.5rem 4rem;
+  padding-top: clamp(2.2rem, 7vh, 4.5rem);
+}
+
+.casebook-how {
+  max-width: var(--measure);
+  margin-top: 1rem;
+}
+
+.casebook-how.small {
+  margin-top: 0.6rem;
+  font-size: 0.95rem;
+  color: var(--ink-2);
+}
+
+.casebook-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.2rem;
+  align-items: center;
+  margin-top: 1.5rem;
+}
+
+.casebook-body {
+  min-width: 0;
+}
+
+.casebook-body section + section {
+  margin-top: 4.5rem;
+}
+
+.casebook-intro {
+  max-width: var(--measure);
+  margin-top: 0.7rem;
+}
+
+.casebook .check:first-of-type {
+  margin-top: 1rem;
+}
+
+.case {
+  margin-top: 2.25rem;
+  padding-top: 1.4rem;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: calc(var(--header-h) + 0.5rem);
+}
+
+.case > * + *,
+.answer-body > * + * {
+  margin-top: 0.9rem;
+}
+
+.case p,
+.case li {
+  max-width: var(--measure);
+}
+
+.case h3 {
+  margin-top: 0.15rem;
+}
+
+.case h3:focus {
+  outline: none;
+}
+
+.case:target h3 {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.2em;
+}
+
+.case-number {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  color: var(--ink-3);
+}
+
+.case code {
+  overflow-wrap: anywhere;
+}
+
+.case :not(pre) > code,
+.casebook .check code {
+  padding: 0.08em 0.3em;
+  background: var(--sunk);
+  border-radius: 4px;
+}
+
+.hint > * + *,
+.hint > .hint {
+  margin-top: 0.5rem;
+}
+
+.hint summary,
+.answer summary {
+  padding-block: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hint summary span {
+  font-weight: 450;
+  color: var(--ink-3);
+}
+
+.case > .hint + .answer {
+  margin-top: 0.2rem;
+}
+
+.answer-body {
+  padding-top: 0.5rem;
+}
+
+.answer-body h4 {
+  margin-top: 1.4rem;
+}
+
+.answer-body h4 + * {
+  margin-top: 0.5rem;
+}
+
+.answer-body ol,
+.answer-body ul {
+  padding-left: 1.3rem;
+}
+
+.answer-body li + li {
+  margin-top: 0.35rem;
+}
+
+.case-layer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  align-items: center;
+  font-size: 0.95rem;
+  color: var(--ink-2);
+}
+
+@media (min-width: 62rem) {
+  .casebook {
+    grid-template-columns: 13rem minmax(0, 52rem);
+  }
+
+  .casebook-head,
+  .casebook-body {
+    grid-column: 2;
+  }
+
+  .casebook-nav {
+    position: sticky;
+    top: calc(var(--header-h) + 1.5rem);
+    grid-row: 2;
+    grid-column: 1;
+    align-self: start;
+  }
+}
+
 /* --------------------------------------------------------------- glossary */
 
 .glossary,
@@ -940,8 +1114,61 @@ html.js .transcript:not(.open) .transcript-body {
   margin-top: 1rem;
 }
 
-.glossary dl {
+.glossary-find {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  align-items: center;
+  margin-top: 1.6rem;
+}
+
+.glossary-find input {
+  width: min(18rem, 100%);
+  min-height: 2.75rem;
+  padding: 0.4rem 0.8rem;
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--ink-3);
+  border-radius: 4px;
+}
+
+.glossary-find span {
+  color: var(--ink-2);
+}
+
+.glossary-letters ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem;
+  margin: 1rem 0 0 -0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.glossary-letters a {
+  display: grid;
+  place-items: center;
+  min-width: 2.2rem;
+  min-height: 2.2rem;
+  padding-inline: 0.4rem;
+}
+
+.glossary section {
   margin-top: 2.5rem;
+}
+
+.glossary section[hidden],
+.glossary dl > div[hidden] {
+  display: none;
+}
+
+.glossary h2 {
+  font-size: 1.35rem;
+}
+
+.glossary dl {
+  margin-top: 0.7rem;
 }
 
 .glossary dl > div {
