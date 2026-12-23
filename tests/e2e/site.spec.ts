@@ -1,0 +1,187 @@
+import { expect, test } from '@playwright/test';
+import { noSidewaysScroll, openScene, watchErrors } from './helpers';
+
+const PAGES = ['', 'lessons/web-request/', 'lessons/dns/', 'glossary/'];
+
+for (const path of PAGES) {
+  test(`"/${path}" loads cleanly and fits the screen`, async ({ page }) => {
+    const errors = watchErrors(page);
+    const outside: string[] = [];
+    page.on('request', (r) => {
+      if (new URL(r.url()).hostname !== 'localhost') outside.push(r.url());
+    });
+    await page.goto(path);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('h1')).toHaveCount(1);
+    await noSidewaysScroll(page);
+    expect(errors).toEqual([]);
+    expect(outside, 'requests to other sites').toEqual([]);
+  });
+}
+
+test('a reader can go from the home page through the lessons', async ({ page }) => {
+  await page.goto('');
+  await page.getByRole('link', { name: 'Journey of a web request' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Journey of a web request');
+  await page.getByRole('navigation', { name: 'Lessons' }).getByRole('link', { name: /DNS/ }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('DNS');
+  await page.getByRole('navigation', { name: 'Lessons' }).getByRole('link', { name: /Journey/ }).click();
+  await expect(page).toHaveURL(/lessons\/web-request\/$/);
+});
+
+test('an unknown address gets the 404 page', async ({ page }) => {
+  const response = await page.goto('nothing/here/');
+  expect(response?.status()).toBe(404);
+  await page.getByRole('link', { name: 'Go to the home page' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Follow one packet.');
+});
+
+test('scrolling the home page moves the packet, both ways', async ({ page }) => {
+  await page.goto('');
+  const drawing = page.locator('.journey-stage svg.stage:visible');
+  await expect(page.locator('#journey.live')).toBeAttached();
+  await expect(drawing).toHaveAccessibleName(/The browser writes a request/);
+  const items = page.locator('#journey > li');
+  await items.nth(6).evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await page.mouse.wheel(0, 1);
+  await expect(page.locator('#journey > li.current')).toBeInViewport();
+  await expect(drawing).not.toHaveAccessibleName(/The browser writes a request/);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await expect(drawing).toHaveAccessibleName(/The browser writes a request/);
+});
+
+test('lesson filters work and the route is remembered', async ({ page }) => {
+  await page.goto('');
+  const rows = page.locator('.lesson-row:visible');
+  await expect(rows).toHaveCount(23);
+  await page.getByRole('radio', { name: 'Software engineer' }).check();
+  await expect(rows).toHaveCount(11);
+  await page.getByRole('radio', { name: 'L2', exact: true }).check();
+  await expect(page.locator('#filter-count')).toHaveText('3 of 23 lessons');
+  await page.reload();
+  await expect(page.getByRole('radio', { name: 'Software engineer' })).toBeChecked();
+  await expect(rows).toHaveCount(11);
+});
+
+test('search finds a step and opens it', async ({ page }) => {
+  await page.goto('');
+  await page.keyboard.press('/');
+  const box = page.getByRole('searchbox');
+  await expect(box).toBeFocused();
+  await box.fill('zzzzqq');
+  await expect(page.getByRole('status').filter({ hasText: 'Nothing found' })).toBeVisible();
+  await box.fill('switch reads only layer 2');
+  await expect(page.locator('#search-results a').first()).toContainText('The switch reads only layer 2');
+  await box.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#a1\.packet\.works\.switch$/);
+  await expect(page.locator('.caption-title')).toContainText('The switch reads only layer 2');
+  await expect(page.locator('.player svg.stage:visible')).toBeInViewport();
+});
+
+test('search closes with Escape and gives focus back', async ({ page }) => {
+  await page.goto('glossary/');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Search' })).toBeFocused();
+});
+
+test('the theme is light first, and the choice is kept', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('');
+  const background = (): Promise<string> => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(await background()).toBe('rgb(255, 255, 255)');
+  await page.getByRole('button', { name: 'Dark theme' }).click();
+  expect(await background()).not.toBe('rgb(255, 255, 255)');
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Dark theme' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await background()).not.toBe('rgb(255, 255, 255)');
+});
+
+test('progress is kept and shown on the home page', async ({ page }) => {
+  await page.goto('lessons/dns/');
+  await page.getByRole('button', { name: 'Mark this lesson as done' }).click();
+  await page.goto('');
+  await expect(page.locator('[data-lesson="dns"] .done-flag')).toBeVisible();
+  await expect(page.locator('[data-lesson="web-request"] .done-flag')).toBeHidden();
+});
+
+test('the site works when storage is blocked', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('blocked', 'SecurityError');
+      },
+    });
+  });
+  await openScene(page, 'lessons/dns/#a9.lookup.works.os-cache');
+  await page.getByRole('button', { name: 'Next step' }).click();
+  await expect(page.locator('.caption-title')).toContainText('It asks a recursive resolver');
+  await page.getByRole('button', { name: 'Dark theme' }).click();
+  await page.getByRole('button', { name: 'Mark this lesson as done' }).click();
+  await expect(page.getByRole('button', { name: 'Done. Mark as not done' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('commands can be copied', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('lessons/dns/');
+  await page.getByRole('button', { name: 'Copy', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('dig www.example.com');
+});
+
+test('a term shows its definition on keyboard focus', async ({ page }) => {
+  await page.goto('lessons/dns/');
+  const term = page.locator('.prose .term').first();
+  await page.locator('.contents a').last().focus();
+  await page.keyboard.press('Tab');
+  for (let i = 0; i < 40 && !(await term.evaluate((e) => e === document.activeElement)); i += 1) await page.keyboard.press('Tab');
+  await expect(term).toBeFocused();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  await expect(term).toHaveAccessibleDescription(/\w+/);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tooltip')).toBeHidden();
+});
+
+test('lessons and search work offline after one visit', async ({ page, context }) => {
+  await page.goto('');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  await context.setOffline(true);
+  await page.goto('lessons/dns/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('DNS');
+  await page.locator('.player').scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: 'Next step' }).click();
+  await expect(page.locator('.caption-title')).toContainText('Then the operating system looks');
+  await page.keyboard.press('/');
+  await page.getByRole('searchbox').fill('negative caching');
+  await expect(page.locator('#search-results a').first()).toBeVisible();
+});
+
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('a lesson is complete', async ({ page }) => {
+    await page.goto('lessons/web-request/');
+    await expect(page.locator('.player svg.stage:visible')).toBeVisible();
+    await expect(page.locator('.transcript-body li').first()).toBeVisible();
+    await expect(page.locator('.transcript-body li')).toHaveCount(41);
+    await expect(page.locator('.needs-js:visible')).toHaveCount(0);
+    await page.locator('details.check summary').first().click();
+    await expect(page.locator('.check-answer').first()).toBeVisible();
+    await noSidewaysScroll(page);
+  });
+
+  test('the home page tells the whole journey', async ({ page }) => {
+    await page.goto('');
+    await expect(page.locator('#journey > li')).toHaveCount(14);
+    await expect(page.locator('.journey-stage svg.stage:visible')).toBeVisible();
+    await expect(page.locator('.lesson-row:visible')).toHaveCount(23);
+  });
+});

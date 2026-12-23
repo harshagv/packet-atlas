@@ -1,0 +1,219 @@
+import { expect, test } from '@playwright/test';
+import { stepHash } from '../../src/engine/links';
+import { SCENES } from '../../src/scenes';
+import { openScene } from './helpers';
+
+const HOME: Record<string, string> = { A1: 'lessons/web-request/', A9: 'lessons/dns/' };
+const title = '.caption-title';
+
+test('buttons, scrubber and keys move through the steps', async ({ page }) => {
+  await openScene(page, 'lessons/dns/#a9.lookup.works.browser-cache');
+  const player = page.locator('.player');
+  const scrub = player.getByRole('slider', { name: 'Step' });
+  await expect(player.getByRole('button', { name: 'Previous step' })).toBeDisabled();
+  await player.getByRole('button', { name: 'Next step' }).click();
+  await expect(page.locator(title)).toContainText('Then the operating system looks');
+  await player.getByRole('button', { name: 'Previous step' }).click();
+  await expect(page.locator(title)).toContainText('The browser checks its own cache');
+  await scrub.fill('9');
+  await expect(page.locator(title)).toContainText('The real answer');
+  await scrub.press('ArrowRight');
+  await expect(page.locator(title)).toContainText('The laptop gets its answer');
+  await player.getByRole('button', { name: 'Restart' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator(title)).toContainText('A minute later');
+  await page.keyboard.press('End');
+  await expect(player.getByRole('button', { name: 'Next step' })).toBeDisabled();
+  await page.keyboard.press('Home');
+  await expect(page.locator(title)).toContainText('The browser checks its own cache');
+});
+
+test('nothing plays until asked, and playing moves on by itself', async ({ page }) => {
+  await page.clock.install();
+  await openScene(page, 'lessons/dns/#a9.lookup.works.browser-cache');
+  await page.clock.runFor(60_000);
+  await expect(page.locator(title)).toContainText('The browser checks its own cache');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await page.clock.runFor(15_000);
+  await expect(page.locator(title)).not.toContainText('The browser checks its own cache');
+  await page.getByRole('button', { name: 'Pause' }).click();
+  const now = await page.locator(title).textContent();
+  await page.clock.runFor(60_000);
+  await expect(page.locator(title)).toHaveText(now ?? '');
+});
+
+test('playing stops when the drawing leaves the screen', async ({ page }) => {
+  await openScene(page, 'lessons/dns/#a9.lookup.works.browser-cache');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeAttached();
+  await page.locator('#further-reading').evaluate((e) => e.scrollIntoView({ behavior: 'instant' }));
+  await expect(page.locator('.tool.main')).toHaveAccessibleName('Play');
+});
+
+test('"Break it" changes the story and the view', async ({ page }) => {
+  await openScene(page, 'lessons/web-request/#a1.packet.works.request');
+  await page.getByRole('radio', { name: 'Block port 443' }).check();
+  await expect(page.getByRole('radio', { name: 'Full timeline' })).toBeChecked();
+  await page.locator('.player').getByRole('button', { name: 'Restart' }).focus();
+  await page.keyboard.press('End');
+  await expect(page.locator('.caption-text')).toContainText('nc -vz');
+  await expect(page.locator('.player svg.stage:visible')).toContainText('Connection timed out');
+  await page.getByRole('radio', { name: 'All working' }).check();
+  await expect(page.locator(title)).toContainText('Read the URL first');
+});
+
+test('clicking a packet opens its headers, with what changed', async ({ page }) => {
+  await openScene(page, 'lessons/web-request/#a1.packet.works.router');
+  await page.locator('.player svg.stage:visible .packet').first().click();
+  const inspector = page.getByRole('region', { name: 'Packet inspector' });
+  await expect(inspector.getByText('203.0.113.10')).toBeVisible();
+  await expect(inspector.locator('.field.changed')).toContainText('63');
+  await expect(inspector.locator('.field.changed .was')).toContainText('64');
+});
+
+test('a step can be linked and the link opens it', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openScene(page, 'lessons/dns/#a9.lookup.nxdomain.no-such-name');
+  await expect(page.locator(title)).toContainText('no such name');
+  await page.getByRole('button', { name: 'Next step' }).click();
+  await page.getByRole('button', { name: 'Copy link to this step' }).click();
+  await expect(page.getByText('Link copied')).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toMatch(/#a9\.lookup\.nxdomain\.record-added$/);
+  await page.goto('about:blank');
+  await openScene(page, link);
+  await expect(page.locator(title)).toContainText('The owner creates the name');
+});
+
+test('the text version opens', async ({ page }) => {
+  await openScene(page, 'lessons/dns/#a9.lookup.works.browser-cache');
+  await expect(page.locator('.transcript-body')).toBeHidden();
+  await page.getByRole('button', { name: 'Read this animation as text' }).click();
+  await expect(page.locator('.transcript-body li').first()).toBeVisible();
+});
+
+test.describe('with reduced motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+  test('steps change at once and every step is still there', async ({ page }) => {
+    await openScene(page, 'lessons/dns/#a9.lookup.works.ask-resolver');
+    // Every drawing that appears is recorded. A glide would add many in between.
+    await page.evaluate(() => {
+      const w = window as unknown as { seen: Set<string> };
+      w.seen = new Set();
+      const token = (): string => [...document.querySelectorAll('.player svg.stage .token')].map((t) => t.getAttribute('transform')).join();
+      new MutationObserver(() => w.seen.add(token())).observe(document.querySelector('.player') ?? document, { subtree: true, attributes: true, childList: true });
+    });
+    await page.getByRole('button', { name: 'Next step' }).click();
+    await page.getByRole('button', { name: 'Next step' }).click();
+    await expect(page.locator(title)).toContainText('It asks a root server');
+    await page.waitForTimeout(1300);
+    expect(await page.evaluate(() => (window as unknown as { seen: Set<string> }).seen.size)).toBeLessThanOrEqual(4);
+  });
+});
+
+/** Text without enough contrast against what is painted behind it. Axe does not look inside drawings. */
+function findPaleText(): string[] {
+  const svg = [...document.querySelectorAll<SVGSVGElement>('.player svg.stage')].find((s) => s.getBoundingClientRect().width > 0);
+  const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (!svg || !pen) return ['no drawing'];
+  type Colour = [number, number, number, number];
+  const read = (css: string): Colour => {
+    pen.clearRect(0, 0, 1, 1);
+    pen.fillStyle = css;
+    pen.fillRect(0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0, a = 0] = pen.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const over = (top: Colour, under: Colour): Colour => {
+    const mix = (i: 0 | 1 | 2): number => top[i] * top[3] + under[i] * (1 - top[3]);
+    return [mix(0), mix(1), mix(2), 1];
+  };
+  const light = ([r, g, b]: Colour): number => {
+    const part = (v: number): number => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * part(r) + 0.7152 * part(g) + 0.0722 * part(b);
+  };
+  const paper = read(getComputedStyle(document.body).backgroundColor);
+  const problems: string[] = [];
+  for (const text of svg.querySelectorAll('text')) {
+    const box = text.getBoundingClientRect();
+    if (box.width === 0 || text.textContent.trim() === '') continue;
+    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+    if (y < 0 || y > innerHeight) {
+      problems.push(`"${text.textContent}" was off the screen and not checked`);
+      continue;
+    }
+    // Shapes that hold the middle of the text and were painted before it, from the back to the front.
+    let behind = paper;
+    for (const shape of svg.querySelectorAll<SVGGeometryElement>('rect, circle')) {
+      if (!(shape.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING) || shape.closest('defs')) continue;
+      const r = shape.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+      const style = getComputedStyle(shape);
+      if (style.fill === 'none' || style.fill.startsWith('url')) continue;
+      const colour = read(style.fill);
+      colour[3] *= Number(style.fillOpacity) * Number(style.opacity);
+      behind = over(colour, behind);
+    }
+    const front = over(read(getComputedStyle(text).fill), behind);
+    const [a, b] = [light(front), light(behind)];
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    if (ratio < 4.5) problems.push(`"${text.textContent}" has a contrast of ${ratio.toFixed(2)} in the ${document.documentElement.dataset['theme'] ?? 'light'} theme`);
+  }
+  return problems;
+}
+
+/** Text that overlaps, leaves the drawing or is too small to read. */
+function findLayoutProblems(): string[] {
+  const svg = [...document.querySelectorAll<SVGSVGElement>('.player svg.stage')].find((s) => s.getBoundingClientRect().width > 0);
+  if (!svg) return ['no drawing'];
+  const frame = svg.getBoundingClientRect();
+  const scale = svg.getScreenCTM()?.a ?? 1;
+  const problems: string[] = [];
+  const texts = [...svg.querySelectorAll('text')]
+    .filter((t) => t.textContent.trim() !== '' && Number(getComputedStyle(t).opacity) > 0.05)
+    .map((t) => ({ text: t.textContent, box: t.getBoundingClientRect(), size: parseFloat(getComputedStyle(t).fontSize) * scale }))
+    .filter((t) => t.box.width > 0);
+  for (const { text, box, size } of texts) {
+    if (size < 10.95) problems.push(`"${text}" is ${size.toFixed(1)}px`);
+    if (box.left < frame.left - 1 || box.right > frame.right + 1 || box.top < frame.top - 1 || box.bottom > frame.bottom + 1) problems.push(`"${text}" leaves the drawing`);
+  }
+  texts.forEach((a, i) => {
+    for (const b of texts.slice(i + 1)) {
+      const x = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+      // Line boxes are taller than letters, so allow some vertical overlap.
+      const y = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+      if (x > 1 && y > 5) problems.push(`"${a.text}" overlaps "${b.text}"`);
+    }
+  });
+  return problems;
+}
+
+test.describe('drawings', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+  for (const [id, scene] of Object.entries(SCENES)) {
+    for (const view of scene.views) {
+      for (const track of view.tracks) {
+        test(`${id} ${view.id}/${track.id}: every step is readable`, async ({ page }) => {
+          // Tall enough to hold a whole drawing, which the contrast check needs.
+          await page.setViewportSize({ width: page.viewportSize()?.width ?? 1440, height: 1300 });
+          await openScene(page, `${HOME[id] ?? ''}#${stepHash(scene, { view: view.id, track: track.id, index: 0 })}`);
+          await page.evaluate(() => document.fonts.ready);
+          const problems: string[] = [];
+          for (const [index, step] of track.steps.entries()) {
+            const hash = stepHash(scene, { view: view.id, track: track.id, index });
+            await page.evaluate((h) => (location.hash = h), hash);
+            await expect(page.locator(title)).toContainText(step.title);
+            for (const p of await page.evaluate(findLayoutProblems)) problems.push(`${step.id}: ${p}`);
+            for (const theme of ['light', 'dark']) {
+              await page.evaluate((t) => (document.documentElement.dataset['theme'] = t), theme);
+              for (const p of await page.evaluate(findPaleText)) problems.push(`${step.id}: ${p}`);
+            }
+          }
+          expect(problems).toEqual([]);
+        });
+      }
+    }
+  }
+});
