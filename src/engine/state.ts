@@ -9,6 +9,11 @@ const EMPTY: SceneState = {
   messages: {},
   spans: {},
   marks: {},
+  block: {},
+  routes: {},
+  curves: {},
+  flags: {},
+  chunks: {},
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>

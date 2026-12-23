@@ -12,9 +12,9 @@ A step has a title, a caption, and `set`: the changes it makes to the state. The
 
 ## Add one in five steps
 
-1. Create `src/scenes/A2-switching.ts` and export a `Scene`. Copy the shape of [A9](../src/scenes/A9-dns-resolution.ts). The types explain each field.
+1. Create `src/scenes/A11-certificate-chain.ts` and export a `Scene`. Copy the shape of a finished scene that uses the same stage (see below). The [types](../src/engine/types.ts) explain each field. [shared.ts](../src/scenes/shared.ts) has helpers for headers and safe MAC addresses.
 2. Add it to [src/scenes/index.ts](../src/scenes/index.ts).
-3. Put `<SceneFigure id="A2" />` in the lesson.
+3. Put `<SceneFigure id="A11" />` in the lesson.
 4. Run `npm run test:unit`. Every scene in the index is tested without more work from you.
 5. Run `npm run dev`. Look at every step at 390 px and at 1440 px, in both themes.
 
@@ -26,7 +26,7 @@ A step has a title, a caption, and `set`: the changes it makes to the state. The
   focus: { actors: ['switch'], packet: 'frame' },
   set: {
     packets: { frame: { at: 'switch' } },
-    tables: { mac: { rows: { a: { cells: ['02:00:00:00:00:0a', '1'] } } } },
+    tables: { mac: { rows: { a: { cells: ['00:00:5e:00:53:0a', '1'] } } } },
   },
 }
 ```
@@ -36,10 +36,23 @@ A step has a title, a caption, and `set`: the changes it makes to the state. The
 | Stage | Use it for | Example |
 | --- | --- | --- |
 | `layers` | One packet that gains, loses or changes headers as it passes devices | A1, one packet |
-| `map` | Things in places, links between them, tables that fill up | A9 |
-| `sequence` | Who sends what to whom, over time | A1, full timeline |
+| `map` | Things in places, links between them, tables that fill up | A2, A9 |
+| `sequence` | Who sends what to whom, over time | A1, full timeline; A6, one connection |
+| `bits` | The 32 bits of an address, as a block or against a route table | A4, A5 |
+| `plot` | One value over time | A7 |
+| `streams` | The same packets in several panels, to compare who waits | A8 |
 
 Positions are given twice, as `{ wide, narrow }`. The wide drawing is used when the stage has at least 840 px. The narrow one is a layout of its own, about 358 units across. It is not a smaller copy.
+
+### Good to know
+
+- **Where packets rest (`map`).** Give each place on the edge of a box. The engine moves the packet out, so that it touches the box and hides no text.
+- **Packets that fail (`map`).** `lost` stops on the way. `dropped` arrives and is thrown away. `forged` carries a lie. Choose the true one: it tells the reader where to look.
+- **Tables that appear later (`map`).** `optional: true` draws nothing until the table has a row.
+- **States beside the lanes (`sequence`).** `states: true` leaves room outside two lanes, for names such as `TIME-WAIT`.
+- **Short stories (`sequence`).** A track can set its own `rows`, so that a case with three messages does not leave an empty drawing.
+- **A prefix the reader can move (`bits`).** `adjustable: true` adds a slider and a handle on the drawing. The steps stay as they are.
+- **Curves (`plot`).** Compute the points in the scene file with a small function, and say in the caption that the numbers are simplified. One axis each way, never two.
 
 If none of these fits, add a new stage in `src/engine/stages`. That is a change to the engine, so discuss it first.
 
@@ -48,7 +61,7 @@ If none of these fits, add a new stage in `src/engine/stages`. That is a change 
 - **One step, one idea.** The caption says what happened and why it matters. At most 330 characters.
 - **The caption is enough.** Someone who cannot see the picture should still learn the point.
 - **Colour means a layer.** L7 blue, TLS purple, L4 green, L3 orange, L2 teal. Red means broken. Nothing else has a colour. Every colour comes with a label, a pattern or an icon.
-- **Safe addresses.** `example.com`, 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 and 2001:db8::/32 for public ones. RFC 1918 for private ones.
+- **Safe addresses.** 00:00:5e:00:53:00 to :ff for MAC addresses. `example.com`, 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 and 2001:db8::/32 for public ones. RFC 1918 for private ones.
 - **A broken case ends with proof.** Its last step names the command that confirms the cause.
 - **Keep ids stable.** People link to them.
 
@@ -64,7 +77,7 @@ If none of these fits, add a new stage in `src/engine/stages`. That is a change 
 - Each step has a title and a caption, and refers only to things that exist.
 - Each step draws in both layouts, and so does the point halfway to the next one.
 - Going forward, going back and jumping give the same state.
-- In a browser at 390 px and 1440 px: no text overlaps or leaves the drawing, and none is smaller than 11 px.
+- In a browser at 390 px and 1440 px: no text overlaps, leaves its box or the drawing, or is hidden by a packet, and none is smaller than 11 px.
 
 They cannot tell you whether the drawing is clear. Look at it.
 

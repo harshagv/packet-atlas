@@ -1,5 +1,7 @@
+import { formatAddress, blockOf, parseCidr } from '../lib/cidr';
 import { LAYERS } from './layers';
 import { stateAt } from './state';
+import { blockFacts, verdict } from './stages/BitsStage';
 import { LAYER_IDS, type Headers, type SceneState, type Track, type View } from './types';
 
 /** Headers from the outside in, the way they travel on the wire. */
@@ -38,7 +40,7 @@ export function describeStep(view: View, track: Track, index: number): string {
   if (view.stage.kind === 'map') {
     for (const [id, packet] of Object.entries(state.packets)) {
       if (before?.packets[id]?.at === packet.at) continue;
-      out.push(packet.status === 'lost' ? `${packet.name}: lost.` : `On the move: ${packet.name}.`);
+      out.push(packet.status === 'lost' ? `${packet.name}: lost.` : packet.status === 'dropped' ? `${packet.name}: arrives and is dropped.` : `On the move: ${packet.name}.`);
     }
     for (const table of view.stage.tables ?? []) {
       const rows = Object.values(state.tables[table.id]?.rows ?? {});
@@ -57,6 +59,43 @@ export function describeStep(view: View, track: Track, index: number): string {
     for (const [id, span] of Object.entries(state.spans)) {
       if (before?.spans[id] || !span.value) continue;
       out.push(`${span.label}: ${span.value}.`);
+    }
+    for (const [id, mark] of Object.entries(state.marks)) {
+      if (before?.marks[id] || !mark.state) continue;
+      out.push(`${lanes.get(mark.lane) ?? ''} state: ${mark.text}.`);
+    }
+  }
+
+  if (view.stage.kind === 'bits' && view.stage.mode === 'block') {
+    const { address = '', prefix } = state.block;
+    const block = prefix === undefined ? null : blockOf(parseCidr(`${address}/${prefix}`) ?? { address: 0, prefix: 0 });
+    out.push(block ? `Address ${address}, prefix /${prefix}, mask ${formatAddress(block.mask)}.` : `Address ${address}.`);
+    if (state.block.facts) out.push(`${blockFacts(state.block).map(([name, value]) => `${name}: ${value}`).join('. ')}.`);
+  }
+
+  if (view.stage.kind === 'bits' && view.stage.mode === 'routes') {
+    const address = state.block.address ?? '';
+    for (const route of Object.values(state.routes)) {
+      const result = verdict(address, route);
+      out.push(`${route.cidr} ${route.via}${result ? `: ${result}` : ''}.`);
+    }
+  }
+
+  if (view.stage.kind === 'plot') {
+    const { x, y } = view.stage;
+    for (const curve of Object.values(state.curves)) {
+      const last = curve.points.at(-1);
+      if (last && curve.look !== 'ghost') out.push(`${curve.label}: ${Math.round(last[1])} ${y.label} at ${Math.round(last[0])} ${x.label}.`);
+    }
+  }
+
+  if (view.stage.kind === 'streams') {
+    for (const panel of view.stage.panels) {
+      const chunks = Object.values(state.chunks).filter((c) => c.panel === panel.id);
+      const held = chunks.filter((c) => c.status === 'held').map((c) => c.label);
+      const note = state.actors[panel.id]?.note;
+      if (chunks.length === 0) continue;
+      out.push(`${panel.name}: ${held.length > 0 ? `packets ${held.join(', ')} have arrived but must wait` : 'nothing is waiting'}${note ? `. ${note}` : ''}.`);
     }
   }
 

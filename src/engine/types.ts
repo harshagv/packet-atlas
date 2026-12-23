@@ -57,10 +57,11 @@ export interface PacketState {
   at: string;
   /** Where it sets off from in the step that creates it (map stage). */
   from?: string;
-  /** Text on the token in map scenes. Three characters at most. */
+  /** Text on the token in map scenes. Four characters at most. */
   tag?: string;
   layer?: LayerId;
-  status?: 'lost' | 'forged';
+  /** `lost` never arrives. `dropped` arrives and is thrown away. `forged` carries a lie. */
+  status?: 'lost' | 'dropped' | 'forged';
   headers: Headers;
 }
 
@@ -117,6 +118,54 @@ export interface MarkState {
   at: number;
   text: string;
   tone?: 'ok' | 'bad';
+  /** The state a machine enters, such as "SYN-SENT". Drawn outside its lane. */
+  state?: boolean;
+}
+
+export const BLOCK_ROWS = ['address', 'mask', 'network', 'last'] as const;
+export type BlockRow = (typeof BLOCK_ROWS)[number];
+
+/** One IPv4 block in a bits stage. Everything else on screen is worked out from it. */
+export interface BlockState {
+  address?: string;
+  prefix?: number;
+  show?: BlockRow[];
+  /** Adds the counts and the host range. */
+  facts?: boolean;
+}
+
+/** A route compared with the address in a bits stage. */
+export interface RouteState {
+  cidr: string;
+  via: string;
+  /** Bits compared so far. */
+  checked?: number;
+  best?: boolean;
+}
+
+/** A line in a plot stage. New points at the end are drawn as the line grows. */
+export interface CurveState {
+  label: string;
+  points: [x: number, y: number][];
+  look: 'main' | 'limit' | 'ghost';
+}
+
+/** A labelled point in a plot stage. */
+export interface FlagState {
+  x: number;
+  y: number;
+  text: string;
+  side: 'left' | 'right' | 'above' | 'below';
+  tone?: 'bad';
+}
+
+/** One packet in a streams stage, in the slot in which it arrives. */
+export interface ChunkState {
+  panel: string;
+  row: string;
+  slot: number;
+  label: string;
+  status: 'ready' | 'held' | 'lost' | 'again';
 }
 
 export interface SceneState {
@@ -129,6 +178,11 @@ export interface SceneState {
   messages: Record<string, MessageState>;
   spans: Record<string, SpanState>;
   marks: Record<string, MarkState>;
+  block: BlockState;
+  routes: Record<string, RouteState>;
+  curves: Record<string, CurveState>;
+  flags: Record<string, FlagState>;
+  chunks: Record<string, ChunkState>;
 }
 
 /**
@@ -196,6 +250,8 @@ export interface MapStage {
     /** How many rows fit. */
     capacity: number;
     empty: string;
+    /** Draw nothing until it has a row. */
+    optional?: boolean;
   }[];
 }
 
@@ -204,9 +260,34 @@ export interface SequenceStage {
   kind: 'sequence';
   lanes: { id: string; name: string; detail?: string; icon: IconName }[];
   rows: number;
+  /** Leaves room outside the two lanes for the state of each machine. */
+  states?: boolean;
 }
 
-export type Stage = LayersStage | MapStage | SequenceStage;
+/** The 32 bits of an address. Shows a block, or an address against a route table. */
+export interface BitsStage {
+  kind: 'bits';
+  mode: 'block' | 'routes';
+  /** The reader can move the prefix. */
+  adjustable?: boolean;
+}
+
+/** One value over time. One axis each way, never two. */
+export interface PlotStage {
+  kind: 'plot';
+  x: { label: string; max: number; ticks: number[] };
+  y: { label: string; max: number; ticks: number[] };
+}
+
+/** The same packets in several panels, one row per stream. */
+export interface StreamsStage {
+  kind: 'streams';
+  panels: { id: string; name: string; detail: string }[];
+  rows: { id: string; label: string }[];
+  slots: number;
+}
+
+export type Stage = LayersStage | MapStage | SequenceStage | BitsStage | PlotStage | StreamsStage;
 
 /* ------------------------------------------------------------------ scene */
 
@@ -233,6 +314,8 @@ export interface Track {
   /** Text on the "Break it" switch. */
   label: string;
   steps: Step[];
+  /** For a sequence stage: a short story needs fewer rows than the stage has. */
+  rows?: number;
 }
 
 export interface View {

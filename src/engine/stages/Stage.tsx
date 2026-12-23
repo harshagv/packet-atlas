@@ -1,6 +1,9 @@
+import { BitsStage } from './BitsStage';
 import { LayersStage } from './LayersStage';
 import { MapStage } from './MapStage';
+import { PlotStage } from './PlotStage';
 import { SequenceStage } from './SequenceStage';
+import { StreamsStage } from './StreamsStage';
 import type { StageProps } from './shared';
 
 /** Picks the renderer for a stage. Add a new stage kind here. */
@@ -12,5 +15,11 @@ export function Stage(props: StageProps) {
       return <MapStage {...props} />;
     case 'sequence':
       return <SequenceStage {...props} />;
+    case 'bits':
+      return <BitsStage {...props} />;
+    case 'plot':
+      return <PlotStage {...props} />;
+    case 'streams':
+      return <StreamsStage {...props} />;
   }
 }

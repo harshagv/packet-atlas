@@ -1,5 +1,6 @@
+import { parseAddress, parseCidr } from '../lib/cidr';
 import { stateAt } from './state';
-import type { Headers, Scene, SceneState, Stage, View } from './types';
+import type { Headers, Scene, SceneState, Stage, Track, View } from './types';
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -36,7 +37,7 @@ function checkStage(where: string, stage: Stage, say: (text: string) => void): v
   }
 }
 
-function checkState(where: string, view: View, state: SceneState, say: (text: string) => void): void {
+function checkState(where: string, view: View, track: Track, state: SceneState, say: (text: string) => void): void {
   const { stage } = view;
   const packets = Object.entries(state.packets);
   const messages = Object.entries(state.messages);
@@ -50,7 +51,7 @@ function checkState(where: string, view: View, state: SceneState, say: (text: st
       for (const place of [p.at, p.from ?? p.at]) {
         if (!stage.places[place]) say(`${where}: packet "${id}" uses unknown place "${place}"`);
       }
-      if ((p.tag?.length ?? 0) > 3) say(`${where}: packet tag "${p.tag}" is over 3 characters`);
+      if ((p.tag?.length ?? 0) > 4) say(`${where}: packet tag "${p.tag}" is over 4 characters`);
     }
     for (const [id, table] of Object.entries(state.tables)) {
       const spec = stage.tables?.find((t) => t.id === id);
@@ -69,10 +70,27 @@ function checkState(where: string, view: View, state: SceneState, say: (text: st
     const lanes = new Set(stage.lanes.map((l) => l.id));
     for (const [id, m] of messages) {
       if (!lanes.has(m.from) || !lanes.has(m.to)) say(`${where}: message "${id}" uses an unknown lane`);
-      if (m.at + m.takes > stage.rows) say(`${where}: message "${id}" runs past the last row`);
+      if (m.at + m.takes > (track.rows ?? stage.rows)) say(`${where}: message "${id}" runs past the last row`);
       if ((m.tick?.length ?? 0) > 5) say(`${where}: tick "${m.tick}" is over 5 characters`);
     }
-    for (const [id, m] of Object.entries(state.marks)) if (!lanes.has(m.lane)) say(`${where}: mark "${id}" uses an unknown lane`);
+    for (const [id, m] of Object.entries(state.marks)) {
+      if (!lanes.has(m.lane)) say(`${where}: mark "${id}" uses an unknown lane`);
+      if (m.at > (track.rows ?? stage.rows)) say(`${where}: mark "${id}" is below the last row`);
+    }
+  }
+  if (stage.kind === 'bits') {
+    if (parseAddress(state.block.address ?? '') === null) say(`${where}: "${state.block.address}" is not an address`);
+    for (const { cidr } of Object.values(state.routes)) if (!parseCidr(cidr)) say(`${where}: "${cidr}" is not a CIDR block`);
+  }
+  if (stage.kind === 'plot') {
+    const spots = [...Object.values(state.curves).flatMap((c) => c.points), ...Object.values(state.flags).map((f) => [f.x, f.y] as const)];
+    for (const [x, y] of spots) if (x < 0 || y < 0 || x > stage.x.max || y > stage.y.max) say(`${where}: point ${x}, ${y} is off the plot`);
+  }
+  if (stage.kind === 'streams') {
+    for (const [id, c] of Object.entries(state.chunks)) {
+      if (!stage.panels.some((p) => p.id === c.panel) || !stage.rows.some((r) => r.id === c.row)) say(`${where}: chunk "${id}" has no place`);
+      if (c.slot < 1 || c.slot > stage.slots) say(`${where}: chunk "${id}" is outside the slots`);
+    }
   }
   for (const [id, carrier] of [...packets, ...messages]) checkHeaders(`${where}, ${id}`, carrier.headers, say);
 }
@@ -105,7 +123,7 @@ export function validateScene(scene: Scene): string[] {
         const state = stateAt(track, i);
         const target = step.focus?.packet;
         if (target && !state.packets[target] && !state.messages[target]) say(`${where} focuses on missing packet "${target}"`);
-        checkState(where, view, state, say);
+        checkState(where, view, track, state, say);
       });
     }
   }

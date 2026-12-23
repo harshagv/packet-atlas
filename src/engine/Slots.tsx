@@ -11,8 +11,8 @@ class Slot extends Component<SlotProps> {
     return next.active;
   }
 
-  override render({ uid, layout, view, track, sample, label, onInspect }: SlotProps) {
-    return <Stage {...{ view, track, sample, layout, label, onInspect }} uid={`${uid}-${layout}`} />;
+  override render({ uid, layout, view, track, sample, label, onInspect, prefix, onPrefix }: SlotProps) {
+    return <Stage {...{ view, track, sample, layout, label, onInspect, prefix, onPrefix }} uid={`${uid}-${layout}`} />;
   }
 }
 

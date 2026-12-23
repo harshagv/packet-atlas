@@ -13,6 +13,9 @@ export interface StageProps {
   label: string;
   /** Pointer shortcut to the inspector. Keyboard users have it as a button. */
   onInspect?: ((id: string) => void) | undefined;
+  /** The prefix the reader has chosen in place of the one in the step. */
+  prefix?: number | undefined;
+  onPrefix?: ((prefix: number) => void) | undefined;
 }
 
 interface IconProps {

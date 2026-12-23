@@ -379,6 +379,7 @@
 }
 
 .token.lost .token-ring,
+.token.dropped .token-ring,
 .token.forged .token-ring {
   stroke: var(--bad);
   stroke-dasharray: 5 3;
@@ -531,6 +532,321 @@
   font-stretch: 88%;
 }
 
+.mark.state path {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.stage .mark.state text {
+  font-size: 12.5px;
+  font-weight: 640;
+  font-stretch: 86%;
+}
+
+.stage-narrow .mark.state text {
+  font-size: 11.5px;
+  font-stretch: 75%;
+}
+
+/* Bits: 32 cells, a movable edge, facts */
+
+.bit rect {
+  fill: var(--paper);
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+
+.stage .bit text {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-stretch: normal;
+}
+
+.stage-narrow .bit text {
+  font-size: 11.5px;
+}
+
+.bit.net rect {
+  fill: var(--l3);
+  stroke: var(--l3);
+}
+
+.stage .bit.net text {
+  fill: var(--on-l3);
+}
+
+.bit.differs rect {
+  fill: var(--bad-tint);
+  stroke: var(--bad);
+  stroke-width: 2;
+}
+
+.stage .bit.differs text {
+  fill: var(--bad);
+  font-weight: 700;
+}
+
+.bit.any rect {
+  stroke: none;
+}
+
+.stage .bit.any text {
+  fill: var(--ink-3);
+}
+
+.stage .bits-name {
+  font-size: 14.5px;
+  font-weight: 640;
+}
+
+.stage .route .bits-name {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-stretch: normal;
+}
+
+.stage .bits-note,
+.stage .bits-value {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-stretch: normal;
+  fill: var(--ink-2);
+}
+
+.stage .bits-row.on .bits-value {
+  font-weight: 700;
+  fill: var(--ink);
+}
+
+.stage .bits-verdict {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.stage .route.out .bits-verdict {
+  fill: var(--bad);
+}
+
+.stage .route.best .bits-verdict {
+  font-size: 15px;
+  font-weight: 760;
+}
+
+.route.best .bit.net rect {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.stage-narrow .bits-name,
+.stage-narrow .bits-verdict,
+.stage-narrow .route .bits-name,
+.stage-narrow .route.best .bits-verdict {
+  font-size: 12.5px;
+}
+
+.bits-rule {
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+
+.edge {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.edge-pill {
+  fill: var(--ink);
+}
+
+.stage .edge-handle text {
+  fill: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-stretch: normal;
+  font-weight: 700;
+}
+
+.edge-hit {
+  fill: transparent;
+}
+
+.edge-handle.movable {
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.stage .fact-name {
+  font-size: 12.5px;
+  fill: var(--ink-3);
+}
+
+.stage .fact-value {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-stretch: normal;
+  font-weight: 600;
+}
+
+.stage-narrow .fact-value {
+  font-size: 14px;
+}
+
+/* Plots: one value over time */
+
+.tick path {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.stage .tick text,
+.stage .tick-x {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-stretch: normal;
+  fill: var(--ink-3);
+}
+
+.stage .axis-name {
+  font-size: 12.5px;
+  fill: var(--ink-2);
+}
+
+.curve path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.curve.main path {
+  stroke: var(--c);
+  stroke-width: 3;
+}
+
+.curve.limit path {
+  stroke-dasharray: 8 6;
+}
+
+.curve.ghost path {
+  stroke: var(--line-2);
+  stroke-width: 2.5;
+}
+
+.point {
+  fill: var(--c);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+
+.point-hit {
+  fill: transparent;
+}
+
+.flag circle {
+  fill: var(--ink);
+}
+
+.stage .flag text {
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+.stage .flag.bad text {
+  fill: var(--bad);
+}
+
+/* Streams: the same packets, three ways */
+
+.stage .panel-name {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.stage-narrow .panel-name {
+  font-size: 15px;
+}
+
+.stage .panel-detail {
+  font-size: 12.5px;
+  fill: var(--ink-3);
+}
+
+.stage .panel-row,
+.stage .key-text {
+  font-size: 12.5px;
+}
+
+.panel-rule {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.panel-now {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.stage .panel-note {
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.stage .panel.bad .panel-note {
+  fill: var(--bad);
+}
+
+.chunk-fill {
+  fill: var(--c);
+  stroke: var(--c);
+  stroke-width: 1.5;
+}
+
+.stage .chunk text {
+  fill: var(--on);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-stretch: normal;
+  font-weight: 600;
+}
+
+.stage .chunk .key-text {
+  fill: var(--ink);
+  font-family: var(--font-sans);
+  font-weight: 400;
+}
+
+.chunk.held .chunk-fill {
+  fill: var(--paper);
+  stroke-dasharray: 4 3;
+}
+
+.chunk.held .hatch {
+  stroke: var(--c);
+}
+
+.stage .chunk.held text,
+.stage .chunk.lost text {
+  fill: var(--ink);
+}
+
+.chunk.lost .chunk-fill {
+  fill: var(--bad-tint);
+  stroke: var(--bad);
+}
+
+.chunk.again .chunk-fill {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.stage .cross.thin {
+  stroke-width: 2;
+}
+
 /* -------------------------------------------------------------- the player */
 
 .player {
@@ -615,6 +931,32 @@
 
 .player-stage {
   min-width: 0;
+}
+
+.adjust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-top: 0.75rem;
+  font-size: 0.95rem;
+}
+
+.adjust input {
+  flex: 1 1 12rem;
+  height: 2.75rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.adjust output {
+  min-width: 19rem;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+}
+
+.player-main.solo {
+  max-width: 68rem;
 }
 
 .player-bar {
@@ -842,6 +1184,10 @@ html.js .inspector:not(.open) .inspector-body {
 @container player (min-width: 1150px) {
   .player-main {
     grid-template-columns: minmax(0, 1fr) 19.5rem;
+  }
+
+  .player-main.solo {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .inspector {

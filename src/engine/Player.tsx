@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { blockOf, formatCidr, parseAddress } from '../lib/cidr';
 import { Rich } from './Caption';
 import { describeStep, plain } from './describe';
 import { MOVE_MS, useLayout, usePosition, useReducedMotion } from './hooks';
@@ -39,6 +40,7 @@ export default function Player({ scene }: { scene: Scene }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [prefix, setPrefix] = useState<number | null>(null);
   const still = useReducedMotion();
   const layout = useLayout(stageBox);
 
@@ -56,6 +58,7 @@ export default function Player({ scene }: { scene: Scene }) {
   const move = useCallback((next: Partial<Cursor>) => {
     setPicked(null);
     setCopied(false);
+    setPrefix(null);
     setCursor((now) => ({ ...now, ...next }));
   }, []);
 
@@ -150,6 +153,10 @@ export default function Player({ scene }: { scene: Scene }) {
   const broken = track.id !== works;
 
   if (!step) return null;
+  const hasPackets = ['layers', 'map', 'sequence'].includes(view.stage.kind);
+  const adjustable = view.stage.kind === 'bits' && view.stage.adjustable === true && state.block.prefix !== undefined;
+  const bits = prefix ?? state.block.prefix ?? 0;
+  const block = adjustable ? blockOf({ address: parseAddress(state.block.address ?? '') ?? 0, prefix: bits }) : null;
   const label = `${scene.question} Step ${index + 1} of ${last + 1}: ${step.title}. ${plain(step.caption)} ${describeStep(view, track, index)}`;
 
   return (
@@ -207,7 +214,7 @@ export default function Player({ scene }: { scene: Scene }) {
         ) : null}
       </div>
 
-      <div class="player-main">
+      <div class={`player-main${hasPackets ? '' : ' solo'}`}>
         <div class="player-stage">
           <div class="stage-box" ref={stageBox}>
             <Slots
@@ -221,8 +228,20 @@ export default function Player({ scene }: { scene: Scene }) {
                 setPicked(id);
                 setOpen(true);
               }}
+              prefix={prefix ?? undefined}
+              onPrefix={adjustable ? setPrefix : undefined}
             />
           </div>
+
+          {block ? (
+            <div class="adjust needs-js">
+              <label for={`${uid}-prefix`}>Move the prefix yourself</label>
+              <input id={`${uid}-prefix`} type="range" min="0" max="32" step="1" value={bits} aria-valuetext={`/${bits}`} onInput={(event) => setPrefix(Number(event.currentTarget.value))} />
+              <output for={`${uid}-prefix`}>
+                {formatCidr(block)}: {block.total.toLocaleString('en')} {block.total === 1 ? 'address' : 'addresses'}
+              </output>
+            </div>
+          ) : null}
 
           <div class="player-bar needs-js">
             <button type="button" class="tool" aria-label="Previous step" title="Previous step" disabled={index === 0} onClick={() => go(index - 1)}>
@@ -279,7 +298,7 @@ export default function Player({ scene }: { scene: Scene }) {
           </button>
         </div>
 
-        <Inspector id={packet} state={state} before={before} open={open} onToggle={() => setOpen(!open)} bodyId={`${uid}-inspector`} />
+        {hasPackets ? <Inspector id={packet} state={state} before={before} open={open} onToggle={() => setOpen(!open)} bodyId={`${uid}-inspector`} /> : null}
       </div>
     </div>
   );

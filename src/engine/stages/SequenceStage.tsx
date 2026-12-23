@@ -14,11 +14,13 @@ export function SequenceStage({ view, track, sample, layout, label, onInspect }:
   const stage = view.stage as Spec;
   const g = SIZE[layout];
   const wide = layout === 'wide';
-  const height = g.head + stage.rows * g.row + 8;
+  const height = g.head + (track.rows ?? stage.rows) * g.row + 8;
   const { from, to, t } = sample;
   const laneX = (id: string): number => {
     const i = stage.lanes.findIndex((lane) => lane.id === id);
-    return lerp(g.first, g.last, stage.lanes.length > 1 ? Math.max(0, i) / (stage.lanes.length - 1) : 0);
+    // With states outside the lanes, both sides need the same room.
+    const [first, last] = stage.states ? (wide ? [190, 810] : [92, 266]) : [g.first, g.last];
+    return lerp(first, last, stage.lanes.length > 1 ? Math.max(0, i) / (stage.lanes.length - 1) : 0);
   };
   const y = (row: number): number => g.head + row * g.row;
 
@@ -37,7 +39,7 @@ export function SequenceStage({ view, track, sample, layout, label, onInspect }:
 
   // In a broken case, show faintly what would have come next but never will.
   const ghosts: [string, MessageState][] = [];
-  if (track !== view.tracks[0]) {
+  if (track !== view.tracks[0] && !stage.states) {
     const end = stateAt(track, track.steps.length - 1);
     const reached = Math.max(...Object.values(end.messages).map((m) => m.at), ...Object.values(end.marks).map((m) => m.at));
     const plan = stateAt(view.tracks[0], view.tracks[0].steps.length - 1).messages;
@@ -138,8 +140,18 @@ export function SequenceStage({ view, track, sample, layout, label, onInspect }:
 
       {Object.entries(to.marks).map(([id, mark]) => {
         const x = laneX(mark.lane);
-        const left = mark.lane === stage.lanes.at(-1)?.id;
+        const left = (mark.lane === stage.lanes.at(-1)?.id) !== (mark.state ?? false);
         const alpha = from.marks[id] ? 1 : fresh.length > 0 ? isLate : clamp(t * 1.6);
+        if (mark.state) {
+          return (
+            <g key={id} class="mark state" opacity={round(alpha)}>
+              <path d={`M${round(x)} ${round(y(mark.at))}h${left ? -9 : 9}`} />
+              <text x={round(x + (left ? -13 : 13))} y={round(y(mark.at) + 4.5)} text-anchor={left ? 'end' : 'start'}>
+                {mark.text}
+              </text>
+            </g>
+          );
+        }
         return (
           <g key={id} class={`mark${mark.tone ? ` ${mark.tone}` : ''}`} opacity={round(alpha)}>
             {mark.tone === 'bad' ? (

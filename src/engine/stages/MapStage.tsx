@@ -1,8 +1,26 @@
 import { clamp, ease, lerp, mix, round } from '../motion';
-import type { MapStage as Spec, PacketState, Point, SceneState } from '../types';
+import type { Box, MapStage as Spec, PacketState, Point, SceneState } from '../types';
 import { Icon, type StageProps } from './shared';
 
 /* Boxes joined by links. Packets are small tokens that rest where a link meets a box. */
+
+const TOKEN = { w: 50, h: 34 };
+/** How far a resting token may reach into a box. More would cover its text. */
+const REACH = 6;
+
+/** A place on the edge of a box, moved out so that the token touches the box but hides nothing. */
+function beside(p: Point, boxes: Box[]): Point {
+  const near = 14;
+  for (const b of boxes) {
+    const alongX = p.x > b.x && p.x < b.x + b.w;
+    const alongY = p.y > b.y && p.y < b.y + b.h;
+    if (alongY && Math.abs(p.x - b.x) < near) return { x: b.x - TOKEN.w / 2 + REACH, y: p.y };
+    if (alongY && Math.abs(p.x - b.x - b.w) < near) return { x: b.x + b.w + TOKEN.w / 2 - REACH, y: p.y };
+    if (alongX && Math.abs(p.y - b.y) < near) return { x: p.x, y: b.y - TOKEN.h / 2 + REACH };
+    if (alongX && Math.abs(p.y - b.y - b.h) < near) return { x: p.x, y: b.y + b.h + TOKEN.h / 2 - REACH };
+  }
+  return p;
+}
 
 interface Token {
   id: string;
@@ -13,6 +31,8 @@ interface Token {
   lost: boolean;
 }
 
+const stopped = (packet: PacketState): boolean => packet.status === 'lost' || packet.status === 'dropped';
+
 function tokensOf(from: SceneState, to: SceneState, t: number, place: (id: string) => Point): Token[] {
   const ids = [...new Set([...Object.keys(from.packets), ...Object.keys(to.packets)])];
   return ids.flatMap((id): Token[] => {
@@ -20,7 +40,7 @@ function tokensOf(from: SceneState, to: SceneState, t: number, place: (id: strin
     const b = to.packets[id];
     if (a && !b) {
       const alpha = 1 - clamp(t / 0.25);
-      return alpha > 0.01 ? [{ id, packet: a, at: place(a.at), alpha, route: null, lost: a.status === 'lost' }] : [];
+      return alpha > 0.01 ? [{ id, packet: a, at: place(a.at), alpha, route: null, lost: stopped(a) }] : [];
     }
     if (!b) return [];
     const start = a ? a.at : (b.from ?? b.at);
@@ -33,7 +53,7 @@ function tokensOf(from: SceneState, to: SceneState, t: number, place: (id: strin
         at: lost && a?.status === 'lost' ? mix(place(b.from ?? b.at), place(b.at), 0.55) : mix(place(start), place(b.at), progress),
         alpha: a ? 1 : clamp(t / 0.15),
         route: start === b.at ? null : [start, b.at],
-        lost: lost && t > 0.75,
+        lost: stopped(b) && t > 0.75,
       },
     ];
   });
@@ -48,7 +68,8 @@ export function MapStage({ view, sample, layout, label, onInspect }: StageProps)
   const now = late ? to : from;
   const clock = lerp(from.clock, to.clock, t);
   const place = (id: string): Point => stage.places[id]?.[layout] ?? { x: 0, y: 0 };
-  const tokens = tokensOf(from, to, t, place);
+  const boxes = stage.actors.map((actor) => actor.box[layout]);
+  const tokens = tokensOf(from, to, t, (id) => beside(place(id), boxes));
   const active = new Set(sample.step.focus?.actors);
 
   return (
@@ -125,6 +146,7 @@ export function MapStage({ view, sample, layout, label, onInspect }: StageProps)
         const newOrder = Object.keys(after);
         const ids = [...new Set([...oldOrder, ...newOrder])];
         const nothing = Object.keys(now.tables[table.id]?.rows ?? {}).length === 0;
+        if (nothing && table.optional) return null;
         return (
           <g key={table.id} class="table">
             {table.columns.map((column, i) => (
@@ -173,7 +195,7 @@ export function MapStage({ view, sample, layout, label, onInspect }: StageProps)
           opacity={round(alpha)}
           onClick={onInspect ? () => onInspect(id) : undefined}
         >
-          <rect class="token-ring" x="-25" y="-17" width="50" height="34" rx="8" />
+          <rect class="token-ring" x={-TOKEN.w / 2} y={-TOKEN.h / 2} width={TOKEN.w} height={TOKEN.h} rx="8" />
           <rect class="token-fill" x="-21" y="-13" width="42" height="26" rx="5" />
           <text y="5" text-anchor="middle">
             {packet.tag}
