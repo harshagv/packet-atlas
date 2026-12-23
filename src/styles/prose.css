@@ -732,6 +732,15 @@ main:focus {
   overflow: hidden;
 }
 
+.sample {
+  padding: 0.8rem 1rem;
+  overflow-x: auto;
+  background: var(--sunk);
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
 .terminal-command {
   display: flex;
   align-items: flex-start;

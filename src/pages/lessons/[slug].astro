@@ -8,6 +8,7 @@ import LayerStack from '../../components/LayerStack.astro';
 import Link from '../../components/Link.astro';
 import Note from '../../components/Note.astro';
 import Rows from '../../components/Rows.astro';
+import Sample from '../../components/Sample.astro';
 import SceneFigure from '../../components/SceneFigure.astro';
 import Table from '../../components/Table.astro';
 import Term from '../../components/Term.astro';
@@ -31,7 +32,7 @@ const { item, before, after } = Astro.props;
 const { lesson, entry } = item;
 const { Content, headings } = await render(entry);
 const contents = headings.filter((h) => h.depth === 2);
-const components = { a: Link, table: Table, Check, CidrTool, Note, Rows, SceneFigure, Term, Terminal };
+const components = { a: Link, pre: Sample, table: Table, Check, CidrTool, Note, Rows, SceneFigure, Term, Terminal };
 ---
 <Base title={`${lesson.title} | ${SITE.name}`} description={entry.data.description}>
   <article>

@@ -1,0 +1,272 @@
+---
+description: How server and user prove themselves, what known_hosts is for, why agent forwarding is risky, how tunnels and jump hosts work, and how to read a failed login.
+minutes: 19
+checked: 2026-12-23
+keywords: [ssh, openssh, host key, known_hosts, trust on first use, tofu, fingerprint, authorized_keys, ed25519, ssh-agent, agent forwarding, port forwarding, tunnel, jump host, proxyjump, bastion, permission denied, publickey]
+reading:
+  - title: 'RFC 4251: SSH Protocol Architecture'
+    url: https://www.rfc-editor.org/rfc/rfc4251
+    note: The three layers of SSH, and how to trust a host key.
+  - title: 'RFC 4252: SSH Authentication Protocol'
+    url: https://www.rfc-editor.org/rfc/rfc4252
+    note: What exactly the client signs.
+  - title: 'RFC 4253: SSH Transport Layer Protocol'
+    url: https://www.rfc-editor.org/rfc/rfc4253
+    note: Version exchange, key exchange and the session id.
+  - title: 'RFC 4254: SSH Connection Protocol'
+    url: https://www.rfc-editor.org/rfc/rfc4254
+    note: Channels and port forwarding.
+  - title: 'ssh_config(5)'
+    url: https://man.openbsd.org/ssh_config
+    note: Every client setting, with its default.
+  - title: OpenSSH release notes
+    url: https://www.openssh.com/releasenotes.html
+    note: What was switched off, and when.
+  - title: 'OpenSSH: post-quantum cryptography'
+    url: https://www.openssh.com/pq.html
+    note: Why new versions warn about older servers.
+  - title: 'ByteByteGo: how does SSH work?'
+    url: https://blog.bytebytego.com/p/ep124-how-does-ssh-work
+    note: A short overview with a picture. It leaves out the host key check.
+---
+
+## In one minute
+
+SSH gives you a safe shell on another machine. The connection starts like TLS: both sides agree on a fresh key, and then everything is encrypted. The difference is in the trust. There is no certificate authority. Your client remembers the key of each server and complains if it changes. The server knows you by your public key, and you prove that you hold the private one by signing something. Two habits matter most: check the fingerprint the first time, and never ignore the warning that a host key has changed.
+
+## Animation
+
+Follow one login from the first line to the shell. Then see a first visit, and a server whose key has changed.
+
+<SceneFigure id="A13" />
+
+## How it works
+
+### Three jobs, one after the other
+
+| Part | What it does | Encrypted? |
+| --- | --- | --- |
+| Transport | Exchanges versions, agrees on a key, proves the server | From the end of the key exchange on |
+| User authentication | Proves the user | Yes |
+| Connection | Carries shells, file copies and tunnels in <Term id="ssh-channel">channels</Term> | Yes |
+
+The order is important. The server is checked before the user sends anything. If the check fails, no user name and no password has left your machine.
+
+### Is this really my server?
+
+Every SSH server has a <Term id="host-key">host key</Term> pair, made when it was installed. In the key exchange it signs with the private half. Your client looks up the public half in the file `~/.ssh/known_hosts`.
+
+- **The key is there and fits.** The login goes on, and you notice nothing.
+- **The name is not there.** The client shows a fingerprint and asks you. This is <Term id="tofu">trust on first use</Term>: safe from the second time on, and only as good as your check the first time.
+- **The name is there with another key.** The client stops. Either the server was reinstalled or its address was reused, or somebody is in between.
+
+For three servers this is fine. For three hundred, nobody checks fingerprints. There are better ways:
+
+| Way | How | Good for |
+| --- | --- | --- |
+| Give out `known_hosts` | Your configuration tool puts all host keys in `/etc/ssh/ssh_known_hosts` | A stable set of servers |
+| Host certificates | A CA of your own signs each host key. Clients trust the CA with one `@cert-authority` line | Servers that come and go |
+| SSHFP records | The fingerprint is in DNS, protected with DNSSEC | Domains that are signed already |
+
+### Is this really the user?
+
+With a password, the server receives the secret and has to handle it. With a key, it does not.
+
+1. The client offers a public key. The server looks for it in `~/.ssh/authorized_keys` of the account.
+2. If it is there, the client signs data that contains the id of this very session.
+3. The server checks the signature with the public key.
+
+The private key never travels. The session id makes the signature worthless anywhere else.
+
+| Method | Good | Weak point |
+| --- | --- | --- |
+| Password | Nothing to set up | Can be guessed, phished and reused. Switch it off on servers |
+| Key in a file | No secret on the wire | The file can be copied. Protect it with a passphrase |
+| Key on a security key (`ed25519-sk`) | Cannot be copied, and needs a touch | You need a second one in case you lose it |
+| User certificate | Expires by itself, and no `authorized_keys` to maintain | You have to run a CA |
+
+Make new keys with `ssh-keygen -t ed25519`. The old signature type `ssh-rsa`, which uses SHA-1, is switched off in current versions. RSA keys themselves still work, with newer hashes.
+
+### The agent, and why not to forward it
+
+An <Term id="ssh-agent">agent</Term> holds your unlocked keys in memory, so that you type the passphrase once. It never gives a key away. It only signs on request.
+
+**Agent forwarding** (`ssh -A`) lets a remote server send such requests back to your laptop, so that you can go on from there to a third machine. It is convenient, and it has a serious flaw. Anyone with root rights on that server can use the same path while you are connected, and log in elsewhere as you. They cannot steal the key, but they do not need to.
+
+The better way is a <Term id="jump-host">jump host</Term>: `ssh -J jump.example.com app1.internal`. The jump host passes encrypted bytes on. Your laptop does the login on the target itself, and no agent leaves it.
+
+### Port forwarding
+
+SSH can carry other connections. This is <Term id="port-forwarding">port forwarding</Term>, also called a tunnel.
+
+| Command | Listens on | Comes out at | Typical use |
+| --- | --- | --- | --- |
+| `ssh -L 5432:db.internal:5432 host` | Your laptop | `db.internal`, as seen from the host | Reach a database behind a jump host |
+| `ssh -R 8080:localhost:3000 host` | The server | Your laptop | Show a local program to somebody who can reach the server |
+| `ssh -D 1080 host` | Your laptop, as a SOCKS proxy | Anywhere the host can go | A browser that looks as if it were on the server |
+
+Read `-L` from left to right: *my port, target, target port*. The name of the target is resolved on the server, not on your laptop. By default, `-L` listens only on `127.0.0.1`, so your neighbours cannot use it.
+
+### Bastions
+
+A <Term id="bastion">bastion</Term> is the one machine that accepts SSH from outside. All others accept it only from there. That leaves one door to guard, one place for logs and one place for multi-factor login. Keep it small, keep it up to date, and store no keys on it.
+
+Cloud providers offer services that open a shell without any open port, controlled by the cloud account. If you can use one, it replaces both the bastion and the key files.
+
+## For software engineers
+
+**Write a config file.** With this in `~/.ssh/config`, `ssh app1` is enough:
+
+```text
+Host app1
+  HostName app1.internal
+  User alex
+  ProxyJump jump.example.com
+  IdentityFile ~/.ssh/id_ed25519
+```
+
+**One key per person and device,** never one per team. When somebody leaves or loses a laptop, you remove one line.
+
+**In a pipeline,** store the host key next to the login key. A line such as `StrictHostKeyChecking=no` accepts any server, today's and the attacker's. `accept-new` is better: it takes unknown servers but refuses changed keys.
+
+**Limit what a deployment key can do.** In `authorized_keys`, put `restrict,command="/usr/local/bin/deploy"` before it. Then it runs this one command, with no shell and no tunnel.
+
+**Long jobs die with the connection.** Use `tmux`, or let the job run as a service. `ServerAliveInterval 30` keeps a quiet session alive through NAT.
+
+## For security engineers
+
+<Rows
+  label="Attacks on SSH"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['Password guessing', 'Thousands of lines with `Failed password` or `Invalid user`', 'Keys only; no SSH from the internet; `PerSourcePenalties` slows repeat offenders in current versions'],
+    ['Man in the middle on a first visit', 'None on the server. The user typed yes', 'Host certificates or a managed `known_hosts`'],
+    ['Stolen key file', 'A known key from an unknown address', 'Passphrases, security keys, short-lived certificates; `from=` in `authorized_keys`'],
+    ['Abuse of a forwarded agent', 'Logins on other servers that start at a shared machine', 'Do not forward; use `-J`; set `AllowAgentForwarding no`'],
+    ['A tunnel past the firewall', 'Long SSH sessions with a lot of data; `sshd` connecting to internal services', '`AllowTcpForwarding no` where it is not needed; filter outgoing port 22'],
+    ['A key added as a back door', 'A new line in an `authorized_keys` file', 'Watch these files; keep them in one place that only root can write'],
+  ]}
+/>
+
+**Settings worth having** in `sshd_config`: `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no` and `AllowGroups ssh-users`. Test with `sshd -t` and keep a second session open while you reload.
+
+**Moving SSH to another port** makes the log quieter. It does not make the server safer.
+
+<Note title="Versions, checked on 2026-12-23">
+OpenSSH 10.6 is current. Since version 10.0, the default key exchange is `mlkem768x25519-sha256`, which also holds against quantum computers. Since 10.1, the client warns you if a server cannot do such a key exchange. The warning is about recordings that could be opened in the future, not about an attack today. The answer is to update the server.
+</Note>
+
+## Try it
+
+The output comes from a private test network with OpenSSH 10.0, run on 2026-12-23 and shortened. Use a server of your own.
+
+### Watch a login
+
+<Terminal
+  command="ssh -v alex@ssh.example.com true"
+  output={`
+debug1: kex: algorithm: mlkem768x25519-sha256
+debug1: kex: host key algorithm: ssh-ed25519
+debug1: Server host key: ssh-ed25519 SHA256:pfUvhWedoxlcoIF2YUvnt79l9pDc+YUh8x/onMFDfaM
+debug1: Host 'ssh.example.com' is known and matches the ED25519 host key.
+debug1: Offering public key: /home/alex/.ssh/id_ed25519 ED25519 SHA256:8bBodNhcwVsX1At6DFOIGKd4coiUN+PQDDWSqpgNusg
+debug1: Server accepts key: /home/alex/.ssh/id_ed25519 ED25519 SHA256:8bBodNhcwVsX1At6DFOIGKd4coiUN+PQDDWSqpgNusg
+Authenticated to ssh.example.com ([203.0.113.10]:22) using "publickey".
+debug1: channel 0: new session [client-session]
+`}
+/>
+
+These are the steps of the animation: key exchange, host key, user key, channel. When a login fails, the last line before the error tells you which step it was.
+
+### Compare a fingerprint
+
+<Terminal
+  command="ssh-keyscan -t ed25519 ssh.example.com 2>/dev/null | ssh-keygen -lf -"
+  output={`
+256 SHA256:pfUvhWedoxlcoIF2YUvnt79l9pDc+YUh8x/onMFDfaM ssh.example.com (ED25519)
+`}
+/>
+
+This is what the network shows you. Now run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server's own console. The two must be equal. `ssh-keyscan` alone proves nothing, because an attacker in between would answer it too.
+
+### A host key that has changed
+
+<Terminal
+  command="ssh alex@ssh.example.com"
+  output={`
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+…
+The fingerprint for the ED25519 key sent by the remote host is
+SHA256:lT4TqclX19w6tGYVSokOMF0/KULtrsNrBBrw7ZfeNX0.
+…
+Host key verification failed.
+`}
+/>
+
+Find out why before you do anything. If the new fingerprint is confirmed, remove the old entry with `ssh-keygen -R ssh.example.com`.
+
+### Go through a jump host, and open a tunnel
+
+<Terminal
+  command="ssh -J alex@ssh.example.com alex@app1.internal 'ss -tn state established'"
+  output={`
+Recv-Q Send-Q Local Address:Port  Peer Address:Port
+0      0          10.0.0.11:22        10.0.0.5:60990
+`}
+/>
+
+Seen from the target, the connection comes from the jump host, `10.0.0.5`.
+
+<Terminal
+  command={`ssh -f -N -L 8080:10.0.0.11:8080 alex@ssh.example.com
+curl http://localhost:8080/`}
+  output={`
+app-1
+`}
+/>
+
+`-N` opens no shell, and `-f` goes to the background. The laptop has no route to `10.0.0.11`. The server does.
+
+## When it breaks
+
+<Rows
+  label="Common SSH failures"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['`Connection timed out`', 'Not an SSH problem: firewall, route or address', '`nc -vz -w3 ssh.example.com 22`'],
+    ['`Connection refused`', 'No server on this port', '`ss -ltn` on the console'],
+    ['`Permission denied (publickey)` and the key was offered', 'It is not in `authorized_keys`, or it is the wrong account', '`ssh -v` shows `Offering` but no `Server accepts key`'],
+    ['`Permission denied (publickey)` although the key is in the file', 'The home folder or the file can be written by others', 'The server log says `Authentication refused: bad ownership or modes`'],
+    ['`Permission denied (publickey)` for one user only', 'The account is locked or not in `AllowGroups`', 'The server log says `not allowed because`'],
+    ['`Too many authentication failures`', 'The agent offers many keys, and the server gives up first', '`ssh -o IdentitiesOnly=yes -i ~/.ssh/id_ed25519 alex@ssh.example.com`'],
+    ['`no matching host key type found`', 'A very old server that offers only SHA-1', '`ssh -v` lists what it offers. Update the server'],
+    ['The session freezes after some minutes without typing', 'NAT or a firewall has forgotten the connection', 'Set `ServerAliveInterval 30` and see whether it stays'],
+    ['The login works, but copying a large file hangs', 'Large packets get lost on the way (MTU)', '`ping -D -s 1472 203.0.113.10` on macOS, `ping -M do -s 1472 203.0.113.10` on Linux'],
+  ]}
+/>
+
+**The client is polite and vague, and the server log is exact.** `Permission denied` hides the reason on purpose. On the server, `journalctl -u ssh` or `/var/log/auth.log` states it.
+
+## Check yourself
+
+<Check q="SSH warns that a host key has changed. A colleague says: just delete the line in known_hosts. What do you do first?">
+Get the current fingerprint in another way, for example from the console of the server or from the person who runs it. If it equals the one in the warning, the server really has a new key, and you can replace the entry. If not, somebody may be in between.
+</Check>
+
+<Check q="Why is it no problem that a hostile server sees your public key and your signature?">
+The public key is not secret. The signature covers the id of this one session, so it cannot be used for a login anywhere else.
+</Check>
+
+<Check q="What is the risk of ssh -A, and what do you use instead?">
+While you are connected, anyone with root rights on that server can ask your agent to sign, and log in to other machines as you. Use a jump host with `-J`. Then your laptop does each login itself.
+</Check>
+
+<Check q="A database listens only on its private network. You can reach a jump host in that network. How do you use a database tool on your laptop?">
+`ssh -L 5432:db.internal:5432 jump.example.com`, and then connect the tool to `localhost`, port 5432. The name `db.internal` is resolved by the jump host.
+</Check>
+
+<Check q="Your key is in authorized_keys, and you still get Permission denied. Name two reasons that only the server log shows.">
+The home folder, `.ssh` or the file can be written by others, so the server ignores it. Or the account is locked, or not in the group that may log in.
+</Check>

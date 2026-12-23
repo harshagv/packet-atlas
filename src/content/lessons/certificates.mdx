@@ -1,0 +1,283 @@
+---
+description: 'Encryption, hashes, key exchange and signatures, then certificates: chain of trust, SAN, revocation and ACME. With a lab in which you run your own CA.'
+minutes: 23
+checked: 2026-12-23
+keywords: [cryptography, certificate, x.509, public key, private key, symmetric, asymmetric, hash, sha-256, signature, key exchange, diffie-hellman, ca, root, intermediate, chain of trust, trust store, san, self-signed, private ca, acme, let's encrypt, revocation, ocsp, crl, openssl]
+reading:
+  - title: 'RFC 5280: X.509 certificates and revocation lists'
+    url: https://www.rfc-editor.org/rfc/rfc5280
+    note: The format of a certificate and the rules for checking a chain.
+  - title: 'RFC 9525: Service Identity in TLS'
+    url: https://www.rfc-editor.org/rfc/rfc9525
+    note: How a name is compared. Only the SAN counts.
+  - title: 'RFC 8555: Automatic Certificate Management Environment (ACME)'
+    url: https://www.rfc-editor.org/rfc/rfc8555
+    note: The protocol behind automatic renewal.
+  - title: 'Let’s Encrypt: challenge types'
+    url: https://letsencrypt.org/docs/challenge-types/
+    note: Which way of proving that a name is yours fits your case.
+  - title: 'Let’s Encrypt: certificate lifetimes'
+    url: https://letsencrypt.org/docs/cert-lifetimes/
+    note: The dates for shorter lifetimes, kept up to date.
+  - title: 'CA/Browser Forum: Baseline Requirements'
+    url: https://cabforum.org/working-groups/server/baseline-requirements/
+    note: The rules that all public certificate authorities follow.
+  - title: 'Cloudflare: how does public key encryption work?'
+    url: https://www.cloudflare.com/learning/ssl/how-does-public-key-encryption-work/
+    note: A short introduction for beginners.
+  - title: 'DevOpsCube: create certificates with OpenSSL'
+    url: https://devopscube.com/create-self-signed-certificates-openssl/
+    note: Another walk through the commands. What it calls self-signed is mostly a private CA.
+---
+
+## In one minute
+
+Encryption hides data. Signatures prove who made it. Hashes show whether it was changed. A certificate uses the last two to answer one question: does this public key really belong to `www.example.com`? An authority that your device already trusts signs a statement that says so. Your browser follows the signatures up to a root that it knows, checks the dates and the name, and only then goes on. Most certificate problems are not about cryptography. They are a missing file, a missed renewal or a missing name.
+
+## Animation
+
+Follow the browser's checks one by one. Then break the chain in four different ways.
+
+<SceneFigure id="A11" />
+
+## How it works
+
+### Four tools
+
+| Tool | Question | Keys | Examples |
+| --- | --- | --- | --- |
+| <Term id="symmetric">Symmetric encryption</Term> | How do we keep this secret? | One key, shared by both | AES-256-GCM, ChaCha20-Poly1305 |
+| Key exchange | How do we get a shared key when everyone is listening? | Each side makes a fresh pair | X25519, X25519MLKEM768 |
+| <Term id="digital-signature">Signature</Term> | Who made this? | The private key signs, the public key checks | ECDSA, Ed25519, RSA |
+| <Term id="hash">Hash</Term> | Has this changed? | None | SHA-256 |
+
+Encryption turns readable data, the plaintext, into <Term id="ciphertext">ciphertext</Term>. That looks like random bytes and is useless without the key.
+
+**Why two kinds of keys?** Symmetric encryption is fast, but both sides need the same key. <Term id="asymmetric">Asymmetric</Term> methods solve that problem. Each side has a pair: a public key that anyone may see, and a private key that never leaves home. They are slower, so they are used for a moment at the start, to agree on a key and to prove identity. After that, everything is symmetric.
+
+**Modern ciphers also notice changes.** AES-GCM and ChaCha20-Poly1305 add a tag to each piece of data. If one bit changes on the way, the check fails and the data is thrown away.
+
+### Key exchange is not a signature
+
+Older articles say that the browser encrypts a session key with the server's public key. TLS has moved on from that. Today there are two separate jobs:
+
+- **<Term id="key-exchange">Key exchange</Term>** makes the shared secret. Both sides send a public half and keep a private half. Each combines its own private half with the other's public half, and both get the same result. A listener has both public halves and still cannot work it out. The keys are thrown away afterwards.
+- **The signature** proves who took part. Without it, you would have a perfectly secret conversation with an unknown person.
+
+The certificate key only signs. This has a pleasant effect: if somebody steals it next year, they still cannot read the traffic they recorded today. [Lesson 11](/lessons/tls/) shows both jobs in the handshake.
+
+<Note title="Quantum computers, as of 2026-12-23">
+A large quantum computer could break today's key exchange, and someone may be recording traffic now to open it later. So clients and servers are moving to mixed methods such as X25519MLKEM768, which stay safe if either half holds. OpenSSL, OpenSSH and the big browsers already use one by default. Signatures are less urgent, because a forged signature in ten years does not open a conversation from today.
+</Note>
+
+### Hashes
+
+A hash function turns any input into a short value of fixed length. The same input always gives the same value. A tiny change gives a completely different one, and nobody can work backwards or find a second input with the same value.
+
+A plain hash proves nothing about who made it, because an attacker can change the data and compute a new hash. For that you need a key: a signature, or an HMAC if both sides share a secret. And do not use a fast hash such as SHA-256 for passwords. Use a slow one made for that purpose, such as Argon2id, because attackers can try billions of fast hashes per second.
+
+### What is in a certificate
+
+A <Term id="certificate">certificate</Term> is a signed statement: "this public key belongs to these names, until this date."
+
+| Field | Example | Why you care |
+| --- | --- | --- |
+| <Term id="san">Subject alternative name</Term> | `www.example.com`, `example.com` | The only place where browsers look for the name |
+| Subject | `CN=www.example.com` | For people. Clients ignore the CN when they check the name |
+| Public key | EC, P-256 | The private half must be on your server, and only there |
+| Issuer | `Example Intermediate CA` | Points to the next certificate in the chain |
+| Valid from, valid to | 23 Dec 2026 to 22 Jan 2027 | The source of most outages |
+| Basic constraints | `CA:FALSE` | Stops you from signing certificates for others |
+| Extended key usage | `serverAuth` | What it may be used for |
+| Signature | by the issuer | Makes all of the above believable |
+
+There is no secret in it. The server shows it to everyone. The secret is the private key.
+
+A wildcard such as `*.example.com` covers one level: `shop.example.com`, but not `example.com` and not `a.b.example.com`.
+
+### The chain of trust
+
+More than a hundred <Term id="root-certificate">root certificates</Term> are built into your operating system or browser. This list is the <Term id="trust-store">trust store</Term>. The key of a root is so valuable that it stays offline. It signs <Term id="intermediate">intermediate</Term> certificates, and those sign the ones for servers. If an intermediate is lost, it can be replaced without touching every device in the world.
+
+Your server must send its own certificate **and** the intermediate. It should not send the root. Many tools call the right file `fullchain`.
+
+### Which kind of certificate?
+
+| | Self-signed | Private CA | Public CA |
+| --- | --- | --- | --- |
+| Signed by | Itself | Your own authority | An authority in every trust store |
+| Trusted by | Nobody, until you add each one | Machines on which you installed your root | Everybody |
+| Good for | A quick test | Internal services, mTLS, devices | Anything that the public visits |
+| You must look after | Every single copy | The CA key, installing the root, renewal | Renewal |
+| Names | Any | Any, also `db.internal` | Only names that you can prove are yours |
+
+These two are often mixed up. A certificate from your private CA is not self-signed. Only the root of that CA is.
+
+**Free or paid?** The encryption is the same, and browsers show both in the same way. A free certificate from an automatic CA proves that you control the name, and for most sites nothing more is needed. A paid one can add a check of the company, a support contract or a guarantee. Extended validation once gave a green bar. Browsers no longer show it.
+
+### Getting one automatically: ACME
+
+<Term id="acme">ACME</Term> is the protocol with which a program on your server asks for a certificate. The CA sets a task that only the owner of the name can do.
+
+| Task | You prove it by | Good to know |
+| --- | --- | --- |
+| HTTP-01 | Putting a file under `/.well-known/acme-challenge/` | Needs port 80 from the internet. No wildcards |
+| DNS-01 | Creating a TXT record | Works for wildcards and for servers that nobody can reach. The program needs access to your DNS, so limit that access |
+| TLS-ALPN-01 | Answering a special TLS handshake on port 443 | Useful if port 80 is closed. No wildcards |
+
+<Note title="Lifetimes, checked on 2026-12-23">
+Certificates are getting shorter lives. **Let's Encrypt** issues 90 days by default. It plans 64 days from 10 February 2027 and 45 days from 16 February 2028. **All public CAs** may issue at most 47 days from 15 March 2029. If anybody in your company renews by hand, automate it now.
+</Note>
+
+### Taking one back
+
+If a private key is stolen, you want the certificate to stop working today. That is <Term id="revocation">revocation</Term>, and it is the weak point of the system.
+
+- **CRL**: the CA publishes a list of revoked certificates. Browser makers collect these lists and send a short form to each browser.
+- **OCSP**: the client asks the CA about one certificate. It is slow, it tells the CA which sites you visit, and most clients carried on if no answer came. It is on its way out: Let's Encrypt switched its OCSP service off on 6 August 2025.
+- **Short lifetimes**: a certificate that ends in a few days hardly needs revocation. This is the direction that the industry has taken.
+
+Many programs, such as `curl` built with OpenSSL, do not check revocation at all. So a stolen key is dangerous until the certificate ends. Protect the key.
+
+## For software engineers
+
+**Never switch the check off.** `curl -k`, `verify=False` and `rejectUnauthorized: false` turn an encrypted connection into one with an unknown partner. Such lines start as a test and end up in production. If your company has a private CA, add its root to the trust store that the program uses.
+
+**Know which trust store that is.** Java, Node.js, Python and Firefox may each bring their own list and ignore the one of the operating system. That is why something works in `curl` and fails in your application.
+
+**Renewing is not enough.** The server must also load the new file. Reload it as part of the renewal, and check the result from outside.
+
+**Measure the days that are left** on the running service, not on the file. Alert when a third of the lifetime remains and nothing has been renewed.
+
+## For security engineers
+
+<Rows
+  label="Attacks on keys and certificates"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['Stolen private key: the attacker can pose as your site', 'The key is in a repository, a backup or a container image; a secret scan finds it', 'Create keys on the machine that uses them; file mode 600; a hardware module for a CA; short lifetimes; revoke and replace'],
+    ['A certificate for your name that you did not ask for', 'An unknown entry in the Certificate Transparency logs', 'Watch the logs for your names; a CAA record that names the CAs you use; protect your DNS account'],
+    ['Man in the middle with an unknown certificate', 'Certificate warnings; an issuer that you do not know', 'HSTS, so that nobody can click through; checks switched on in every client'],
+    ['A private CA is taken over: every name can be forged inside your company', 'Certificates that are not in your records', 'Keep the root key offline; limit the CA to your own names; log every signature'],
+    ['Forgotten certificate ends and stops a service', 'Errors that begin at one exact minute', 'An inventory; automatic renewal; alerts from outside'],
+  ]}
+/>
+
+**<Term id="certificate-transparency">Certificate Transparency</Term> works for both sides.** Public CAs write every certificate into public logs, and browsers insist on it. You can watch for certificates in your name. Attackers read the same logs to find your internal host names. If a name is sensitive, use a wildcard or a private CA.
+
+**A lock in the address bar means "encrypted, and the name is right".** It does not mean "honest". Most phishing sites have a valid certificate.
+
+**A company that inspects TLS** installs its own root on all devices, and a proxy makes certificates on the fly. Treat the key of that root as one of the most valuable secrets you have.
+
+## Try it
+
+This is the lab in [`labs/openssl`](https://github.com/harshagv/packet-atlas/tree/main/labs/openssl). It runs only on your own machine, needs no root rights and changes nothing outside its folder. Tested on macOS and Debian with OpenSSL 3 and 4 on 2026-12-23.
+
+<Terminal
+  command="./setup.sh && ./check.sh"
+  output={`
+1. Root CA: signs its own certificate
+2. Intermediate CA: signed by the root
+3. Server certificate for www.example.com: signed by the intermediate
+4. A self-signed certificate for the same name, to compare
+…
+ok    the full chain is trusted
+ok    without the intermediate it fails
+ok    in 60 days it will have expired
+ok    the self-signed one is not trusted
+…
+All checks passed.
+`}
+/>
+
+### Read a certificate
+
+<Terminal
+  command="openssl x509 -in out/server.crt -noout -subject -issuer -dates -ext subjectAltName"
+  output={`
+subject=CN=www.example.com
+issuer=CN=Packet Atlas Lab Intermediate
+notBefore=Dec 23 05:45:51 2026 GMT
+notAfter=Jan 22 05:45:51 2027 GMT
+X509v3 Subject Alternative Name:
+    DNS:www.example.com, DNS:example.com
+`}
+/>
+
+Three questions in one command: which names, who signed, how long. If subject and issuer are the same, it is self-signed.
+
+### Check the chain, then forget the intermediate
+
+<Terminal
+  command="openssl verify -CAfile out/root.crt -untrusted out/intermediate.crt out/server.crt"
+  output={`
+out/server.crt: OK
+`}
+/>
+
+<Terminal
+  command="openssl verify -CAfile out/root.crt out/server.crt"
+  output={`
+CN=www.example.com
+error 20 at 0 depth lookup: unable to get local issuer certificate
+error out/server.crt: verification failed
+`}
+/>
+
+Remember this error text. You will meet it in real life, and it nearly always means "the server forgot to send the intermediate". "Depth 0" is the server's own certificate, and the next one up is missing.
+
+### Sign something, then change it
+
+<Terminal
+  command={`printf 'pay 100' > order.txt
+openssl dgst -sha256 -sign out/server.key -out order.sig order.txt
+openssl x509 -in out/server.crt -noout -pubkey > public.pem
+openssl dgst -sha256 -verify public.pem -signature order.sig order.txt
+printf 'pay 900' > order.txt
+openssl dgst -sha256 -verify public.pem -signature order.sig order.txt`}
+  output={`
+Verified OK
+Verification failure
+`}
+/>
+
+One changed digit is enough. A certificate is protected in the same way, with the key of the CA. When you have finished, `./cleanup.sh` removes the lab's files. Delete `order.txt`, `order.sig` and `public.pem` yourself.
+
+## When it breaks
+
+<Rows
+  label="Common certificate failures"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['Works in the browser, but `curl` says `unable to get local issuer certificate`', 'The server does not send the intermediate', '`openssl s_client -connect www.example.com:443 -servername www.example.com` lists only entry 0'],
+    ['`certificate has expired`, but the file on disk is new', 'The server was not reloaded', 'Pipe `openssl s_client` into `openssl x509 -noout -enddate` and compare with the file'],
+    ['`no alternative certificate subject name matches`', 'The name is missing, or the wrong certificate was chosen', '`openssl x509 -noout -ext subjectAltName`'],
+    ['The mismatch appears only sometimes', 'One of several servers has an old certificate', 'Ask each address: `openssl s_client -connect 203.0.113.10:443 -servername www.example.com`'],
+    ['Works on your laptop, fails in the container', 'The image has no trust store, or an old one', 'Look for `/etc/ssl/certs/ca-certificates.crt`; install the package `ca-certificates`'],
+    ['The web server does not start: `key values mismatch`', 'The key belongs to another certificate', 'Compare `openssl x509 -noout -pubkey` with `openssl pkey -pubout`'],
+    ['`certificate is not yet valid`', 'The clock of the client is wrong', '`date -u`'],
+    ['Automatic renewal has failed for weeks', 'Port 80 is closed, or the DNS access has ended', 'Run the ACME program by hand with its dry-run option'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="What does the private key of a certificate do in a modern TLS connection?">
+It signs. The signature proves that the server owns the certificate. It does not encrypt the session key. That comes from a separate key exchange with fresh keys.
+</Check>
+
+<Check q="Your site works in your browser. A partner's program reports 'unable to get local issuer certificate'. What is wrong, and where do you fix it?">
+Your server does not send the intermediate certificate. Your browser knows it from elsewhere, and the partner's program does not. Configure the full chain on your server. The partner should not have to change anything.
+</Check>
+
+<Check q="Why does the server not send the root certificate?">
+The client must have it already, in its trust store. A root that arrives over the network proves nothing, because an attacker could send one as well.
+</Check>
+
+<Check q="You need certificates for twenty internal services with names that end in .internal. Which kind do you use?">
+A private CA. A public CA cannot confirm that such names are yours. Install the root of your CA on the machines that connect, automate renewal, and keep the root key offline.
+</Check>
+
+<Check q="A certificate was found in the Certificate Transparency logs for your domain, and nobody in your team knows it. What do you do?">
+Find out who asked for it. It may be a colleague or a cloud service. If nobody did, treat it as an attack: check who can change your DNS and your web server, ask the CA to revoke it, and add a CAA record.
+</Check>

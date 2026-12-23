@@ -1,0 +1,297 @@
+---
+description: The same-origin policy, CORS and what it does not protect, Content Security Policy against injected scripts, HSTS, and the cookie flags that matter.
+minutes: 20
+checked: 2026-12-23
+keywords: [same-origin policy, origin, cors, preflight, access-control-allow-origin, csp, content security policy, xss, cross-site scripting, csrf, hsts, cookie flags, secure, httponly, samesite, clickjacking, nonce, security headers]
+reading:
+  - title: 'Fetch Standard: CORS protocol'
+    url: https://fetch.spec.whatwg.org/#http-cors-protocol
+    note: The living standard that browsers follow.
+  - title: 'MDN: Cross-Origin Resource Sharing'
+    url: https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS
+    note: Every header, with examples.
+  - title: Content Security Policy Level 3
+    url: https://www.w3.org/TR/CSP3/
+    note: All directives, and what a policy in a meta tag cannot do.
+  - title: 'RFC 6797: HTTP Strict Transport Security'
+    url: https://www.rfc-editor.org/rfc/rfc6797
+    note: Why the browser gives the user no button to continue.
+  - title: 'MDN: Set-Cookie'
+    url: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie
+    note: All cookie flags and prefixes, with current browser behaviour.
+  - title: 'HSTS preload list'
+    url: https://hstspreload.org/
+    note: How to get on the list, and why to be careful.
+  - title: 'OWASP: Cross-Site Request Forgery Prevention'
+    url: https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html
+    note: Practical patterns for tokens and cookies.
+---
+
+## In one minute
+
+Your browser runs code from strangers all day, next to your open bank account. The same-origin policy keeps them apart: a script may not read what another site has sent you. CORS is a way for a server to make exceptions. It loosens the rule, it does not add protection, and it does not stop requests from arriving. Two other headers do protect: a Content Security Policy limits which scripts may run in your page, and HSTS forbids plain HTTP. Cookies need three flags. With these you have covered most of what a browser can do for you.
+
+## Animation
+
+A page asks another server for data. See who decides what. Then take the header away, and let somebody inject a script.
+
+<SceneFigure id="A17" />
+
+## How it works
+
+### What is an origin?
+
+An <Term id="origin">origin</Term> is scheme, host and port. All three must be equal. Compared with `https://app.example.com`:
+
+| Address | Same origin? | Same site? |
+| --- | --- | --- |
+| `https://app.example.com/other/page` | Yes. The path does not count | Yes |
+| `http://app.example.com` | No, another scheme | No |
+| `https://app.example.com:8443` | No, another port | Yes |
+| `https://api.example.com` | No, another host | Yes |
+| `https://other.example` | No | No |
+
+A **site** is wider: the scheme and the domain that you can register, here `example.com`. The same-origin policy and CORS use the origin. The cookie flag `SameSite` uses the site. Mixing up the two explains a lot of confusion.
+
+### The same-origin policy
+
+The <Term id="same-origin-policy">same-origin policy</Term> limits what a script may do with other origins. Roughly:
+
+| Action towards another origin | Allowed? |
+| --- | --- |
+| Follow a link, send a form | Yes |
+| Show an image, load a script or a style sheet | Yes |
+| Put it in a frame | Yes, unless that site forbids it |
+| Send a simple request with `fetch` | Yes, it is sent |
+| **Read** the answer | No |
+| Look into its frame, its cookies or its storage | No |
+
+So the rule is mostly about reading. The web always allowed pages to *send* things to other sites, and it was too late to change that.
+
+### CORS makes exceptions
+
+<Term id="cors">CORS</Term>, cross-origin resource sharing, lets a server say: scripts from this origin may read my answers.
+
+| Header in the answer | Says |
+| --- | --- |
+| `Access-Control-Allow-Origin` | Which origin may read this. One origin or `*`, never a list |
+| `Access-Control-Allow-Credentials: true` | Even if the request carried cookies. `*` is then not allowed |
+| `Access-Control-Allow-Methods` | Which methods, in the answer to a preflight |
+| `Access-Control-Allow-Headers` | Which request headers, in the answer to a preflight |
+| `Access-Control-Max-Age` | How long to remember this. The default is 5 seconds |
+| `Vary: Origin` | For caches: the answer depends on who asked |
+
+### Why there are sometimes two requests
+
+Before some requests, the browser asks first, with an OPTIONS request. This <Term id="preflight">preflight</Term> is needed if a request is something that a form could never have sent:
+
+- a method other than GET, HEAD or POST,
+- a `Content-Type` such as `application/json`,
+- a header of your own, or `Authorization`.
+
+If none of these applies, the request is sent at once. That is the important part: **a simple POST from a hostile page reaches your server with no question asked.** We tried it in Chrome with a server that allowed nothing. The plain-text POST arrived and was processed. The PUT did not arrive, only its preflight did.
+
+### What CORS does not protect
+
+- **It does not protect the server.** `curl`, scripts and other servers ignore it completely.
+- **It is not a login.** An open API with strict CORS headers is still open.
+- **It does not stop <Term id="csrf">cross-site request forgery</Term>.** A hostile page can send the simple request, and it only cannot read the answer. If the request transferred money, that is no comfort.
+- **It cannot be fixed in the page.** If the console shows a CORS error, the server that you call must change.
+
+### Cookies: three flags and a prefix
+
+| Flag | Effect | Stops |
+| --- | --- | --- |
+| `Secure` | Only sent over HTTPS | Listening on the network |
+| `HttpOnly` | Scripts cannot read it | Stealing the session after a script was injected |
+| `SameSite=Lax` | From other sites, sent only if the user follows a link | Most forged requests |
+| `SameSite=Strict` | Never sent from other sites | The same, but links from outside arrive logged out |
+| `SameSite=None; Secure` | Always sent | Nothing. For embedded services that need it |
+
+If the name starts with `__Host-`, the browser accepts the cookie only with `Secure`, with `Path=/` and without `Domain`. Then no other subdomain can set or replace it. A good session cookie looks like this:
+
+```text
+Set-Cookie: __Host-session=9f2c61…; Path=/; Secure; HttpOnly; SameSite=Lax
+```
+
+Some browsers treat a cookie without `SameSite` as `Lax`, others do not. Always write it down.
+
+Remember the table above: `api.example.com` and `app.example.com` are the same *site*. `SameSite` does not protect one from the other. If somebody takes over an old subdomain, they are inside the fence.
+
+### Content Security Policy
+
+<Term id="xss">Cross-site scripting</Term>, or XSS, means that an attacker gets their script into your page, for example through a comment that is shown without cleaning it. The script then runs with all rights of your page. The same-origin policy does not help, because the script is on the right side of it.
+
+The cure is to escape everything that users write before you show it. Modern frameworks do so by default. A <Term id="csp">Content Security Policy</Term>, or CSP, is the net below that. It tells the browser what this page may load and run:
+
+```text
+Content-Security-Policy: default-src 'self'; script-src 'self' 'nonce-r4nd0m';
+                         object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+```
+
+| Part | Meaning |
+| --- | --- |
+| `default-src 'self'` | Load only from our own origin, unless another rule says otherwise |
+| `script-src 'nonce-…'` | Run a script in the page only if it carries this random value, which is new for every answer |
+| `object-src 'none'` | No plugins |
+| `base-uri 'none'` | Nobody may change the base of all relative links |
+| `frame-ancestors 'none'` | Nobody may put this page in a frame, which stops <Term id="clickjacking">clickjacking</Term> |
+
+`'unsafe-inline'` in `script-src` removes most of the protection. So do long lists of allowed hosts, because one of them usually offers a way round.
+
+Start with `Content-Security-Policy-Report-Only`. The browser then blocks nothing and reports what it would have blocked.
+
+### HSTS
+
+A user types `example.com`. The browser may try plain HTTP first, and somebody on the same Wi-Fi can answer that request. <Term id="hsts">HSTS</Term> closes this gap:
+
+```text
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+```
+
+For a year, the browser turns every `http://` for this name into `https://` by itself. It also removes the button to continue after a certificate error. The header counts only if it arrives over HTTPS, so the very first visit stays open, unless the name is on the preload list that browsers ship with.
+
+You cannot take HSTS back quickly. Start with five minutes, then a week, then a month. Use `includeSubDomains` only when you are sure that every subdomain has HTTPS, including the old printer.
+
+## For software engineers
+
+**Fix a CORS error in this order.** Look at the network tab. Did the preflight fail or the real request? Does the answer have the header? Is the status an error? Many frameworks do not add CORS headers to a 500, so a crash looks like a CORS problem.
+
+**Often you do not need CORS at all.** Serve the API under the same origin, for example as `/api` behind the same proxy. No preflight, no headers, less delay.
+
+**Never reflect the `Origin` header blindly.** Code that copies any origin into the answer and allows credentials hands every user's data to every site. Compare with an exact list. A check such as "ends with example.com" also accepts `notexample.com`.
+
+**Use both, a SameSite cookie and a token,** for requests that change something. And never change anything on a GET.
+
+**This site** has a strict policy too, in a `<meta>` tag, because GitHub Pages cannot send headers of our own. That works for scripts and styles. But `frame-ancestors`, `sandbox`, reports and the report-only mode are ignored there, and HSTS cannot be set in a page at all.
+
+## For security engineers
+
+<Rows
+  label="Attacks in the browser"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['Cross-site scripting (XSS)', 'CSP reports; `<script` in stored data or in parameters', 'Escape on output; CSP with nonces; `HttpOnly` cookies'],
+    ['Cross-site request forgery (CSRF)', 'Changes with a foreign `Origin` or `Referer`', '`SameSite`, a token, and a check of `Origin` on the server'],
+    ['CORS that allows too much', 'Your answer repeats any `Origin` together with `Allow-Credentials: true`', 'An exact list; no `null`; test it automatically'],
+    ['Clickjacking: your page lies invisible above another one', 'Your page in a foreign frame', '`frame-ancestors`'],
+    ['Forgotten subdomain that points to a cloud resource nobody owns', 'A DNS record whose target answers “not found”', 'Clean up DNS; use `__Host-` cookies; do not trust all subdomains'],
+    ['A script from another company is changed at the source', 'A hash that no longer fits; new destinations in CSP reports', 'Host it yourself, or use the `integrity` attribute'],
+  ]}
+/>
+
+**Test for loose CORS** with one request to your own API: send an origin that you do not own and look at the answer. If it comes back in `Access-Control-Allow-Origin` with credentials allowed, that is a serious finding.
+
+**An internal address is no protection either.** A public page can make the browser of an employee send requests to `192.168.1.1`. Chrome has asked the user for permission since version 142. Do not rely on it: internal tools need a login and a check of `Origin` too.
+
+**CSP reports are a cheap alarm.** Most are noise from browser extensions. A new destination that many users report at the same moment is not.
+
+## Try it
+
+### Meet the same-origin policy yourself
+
+Open `https://example.org` in your browser, open the developer tools, and type this into the console:
+
+```js
+await fetch('https://example.com/')
+```
+
+We ran it in Chrome on 2026-12-23. The console showed:
+
+```text
+Access to fetch at 'https://example.com/' from origin 'https://example.org'
+has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is
+present on the requested resource.
+TypeError: Failed to fetch
+```
+
+Now fetch `https://example.org/` from the same page. It works, because the origin is the same. Notice that the script only learns `Failed to fetch`. The reason is for you, not for the script.
+
+### Ask a server for its CORS rules
+
+The other output comes from a private test network, run on 2026-12-23.
+
+<Terminal
+  command={`curl -si -X OPTIONS https://api.example.com/account \\
+  -H 'Origin: https://app.example.com' \\
+  -H 'Access-Control-Request-Method: PUT'`}
+  output={`
+HTTP/2 204
+vary: Origin
+access-control-allow-origin: https://app.example.com
+access-control-allow-methods: GET, PUT
+access-control-allow-headers: Content-Type
+access-control-max-age: 600
+`}
+/>
+
+This is the preflight, sent by hand. Now the same question from an origin that is not on the list:
+
+<Terminal
+  command={`curl -si -H 'Origin: https://other.example' https://api.example.com/account`}
+  output={`
+HTTP/2 200
+content-type: application/json
+cache-control: private, no-store
+vary: Origin
+
+{"balance": 120}
+`}
+/>
+
+There is no `access-control-allow-origin`, so a browser would hide the answer. But `curl` shows it. The data left the server either way. In real life a login must protect it.
+
+### Look at the security headers of a site
+
+<Terminal
+  command="curl -sI https://app.example.com/"
+  output={`
+HTTP/2 200
+strict-transport-security: max-age=31536000; includeSubDomains
+content-security-policy: default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+x-content-type-options: nosniff
+referrer-policy: strict-origin-when-cross-origin
+set-cookie: __Host-session=9f2c61; Path=/; Secure; HttpOnly; SameSite=Lax
+`}
+/>
+
+`nosniff` forbids the browser to guess the type of a file. `Referrer-Policy` limits how much of the address other sites learn when a user follows a link.
+
+## When it breaks
+
+<Rows
+  label="Common browser security failures"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['CORS error, but `curl` works', 'The header is missing. `curl` has no such rule', "`curl -si -H 'Origin: https://app.example.com'` and look for `access-control-allow-origin`"],
+    ['GET works, PUT or JSON fails', 'The server does not answer OPTIONS, or asks for a login on it', 'Send the preflight by hand, as above. It must work without a cookie'],
+    ['It fails only with cookies', '`*` together with credentials', 'The console says that the value must not be the wildcard `*`'],
+    ['It works for one site and then fails for a second one', 'A cache stored the answer for the first origin', 'Look for `vary: Origin` in the answer'],
+    ['A CORS error appears only sometimes', 'The error page of the proxy or application has no CORS header', 'Look at the status in the network tab: 500, 502 or 429'],
+    ['The login does not last', 'The browser refused the cookie', 'Developer tools, the answer with `Set-Cookie`, tab “Cookies”: it names the reason'],
+    ['A widget disappeared after a deployment', 'CSP blocks it', 'The console names the directive, for example `script-src`'],
+    ['An old internal page cannot be reached any more', 'HSTS with `includeSubDomains`', '`chrome://net-internals/#hsts`, then query the name'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="Your API does not send any CORS headers. Is it safe from requests by other sites?">
+No. Simple requests still arrive and are carried out. The other site only cannot read the answer. For protection you need a login, `SameSite` cookies and a check of the origin or a token.
+</Check>
+
+<Check q="Why does a POST with JSON cause a preflight, but the same POST with a form content type does not?">
+Ordinary forms could always send the second kind to any site, so servers had to live with it. JSON from another origin is new, so the browser asks the server first.
+</Check>
+
+<Check q="A colleague solves a CORS error by copying the Origin header of the request into the answer, with credentials allowed. What have they done?">
+They have switched the same-origin policy off for this API. Any site that a logged-in user visits can now read that user's data.
+</Check>
+
+<Check q="An attacker manages to inject a script tag into your page. Which of these helps: CORS, HttpOnly, CSP?">
+CSP can stop the script from running. `HttpOnly` stops it from reading the session cookie, if it runs after all. CORS does not help: the script is already inside your origin.
+</Check>
+
+<Check q="Why should you begin HSTS with a max-age of five minutes?">
+Browsers remember it, and you cannot call it back. If a subdomain turns out to have no HTTPS, users are locked out until the time is over. Five minutes is a short mistake, and a year is a long one.
+</Check>

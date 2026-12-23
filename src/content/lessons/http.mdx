@@ -1,0 +1,316 @@
+---
+description: Methods, status codes and headers, HTTP/1.1 against HTTP/2 and HTTP/3, cookies and sessions, keep-alive, WebSockets, and web servers against application servers.
+minutes: 21
+checked: 2026-12-23
+keywords: [http, method, get, post, put, status code, '404', '502', '503', '504', header, host header, http/1.1, http/2, http/3, cookie, session, keep-alive, websocket, web server, application server, idempotent, request smuggling]
+reading:
+  - title: 'RFC 9110: HTTP Semantics'
+    url: https://www.rfc-editor.org/rfc/rfc9110
+    note: Methods, status codes and headers, for every version of HTTP.
+  - title: 'RFC 9112: HTTP/1.1'
+    url: https://www.rfc-editor.org/rfc/rfc9112
+    note: The text format, and the section on request smuggling.
+  - title: 'RFC 9113: HTTP/2'
+    url: https://www.rfc-editor.org/rfc/rfc9113
+    note: Streams and frames over one TCP connection.
+  - title: 'RFC 9114: HTTP/3'
+    url: https://www.rfc-editor.org/rfc/rfc9114
+    note: The same ideas on top of QUIC.
+  - title: 'RFC 6265: HTTP State Management Mechanism'
+    url: https://www.rfc-editor.org/rfc/rfc6265
+    note: How cookies work.
+  - title: 'RFC 6455: The WebSocket Protocol'
+    url: https://www.rfc-editor.org/rfc/rfc6455
+    note: The handshake, the frames, and why the Origin header matters.
+  - title: 'AWS: web server and application server'
+    url: https://aws.amazon.com/compare/the-difference-between-web-server-and-application-server/
+    note: A short comparison with examples. It treats the two as more separate than they often are.
+  - title: how-web-works
+    url: https://github.com/vasanthk/how-web-works
+    note: A long read from the browser's side. Some details on TLS are out of date.
+---
+
+## In one minute
+
+HTTP is the language of the web. A client sends a request: a method, a path and some headers. The server sends back a status code, headers and usually a body. Each request stands alone, so the server remembers nothing unless you make it, and that is what cookies are for. There are three versions in use. They say the same things and differ only in how the bytes travel. Most HTTP problems come from two places: a status code that people misread, or two servers that disagree about when a connection ends.
+
+## Animation
+
+The same page, loaded over three versions of HTTP. One packet gets lost. Watch who has to wait.
+
+<SceneFigure id="A8" />
+
+## How it works
+
+### A request and its answer
+
+```text
+GET /cart HTTP/1.1          method, path, version
+Host: www.example.com       which site on this server
+Accept: text/html           what I can use
+
+HTTP/1.1 200 OK             version, status code
+Content-Type: text/html     what this is
+Content-Length: 5120        how long it is
+
+<!doctype html>…            the body
+```
+
+That is HTTP/1.1, which is plain text. HTTP/2 and HTTP/3 send the same information in a compact binary form.
+
+The `Host` header matters more than it looks. One server and one address often serve hundreds of sites, and `Host` says which one you want. In HTTP/2 and HTTP/3 it is called `:authority`.
+
+### Methods
+
+Two words help you choose. A method is **safe** if it only reads. It is <Term id="idempotent">idempotent</Term> if doing it twice has the same effect as doing it once.
+
+| Method | Use it to | Safe | Idempotent |
+| --- | --- | --- | --- |
+| GET | Read something | Yes | Yes |
+| HEAD | Read only the headers | Yes | Yes |
+| POST | Create something, or start an action | No | No |
+| PUT | Replace something completely | No | Yes |
+| PATCH | Change part of something | No | No |
+| DELETE | Remove something | No | Yes |
+| OPTIONS | Ask what is allowed | Yes | Yes |
+
+This is not a matter of style. A browser or proxy may repeat an idempotent request after a network fault. It should not repeat a POST by itself, because that could mean two orders. If your GET deletes something, the next crawler will delete it for you.
+
+A new method, QUERY, was standardised in June 2026 (RFC 10008). It is a safe request that may carry a body, for searches that are too long for a URL. Do not expect every proxy to know it yet.
+
+### Status codes
+
+The first digit tells you who has to act.
+
+| Code | Means | Think of |
+| --- | --- | --- |
+| 200, 201, 204 | It worked. 204 has no body | |
+| 301, 308 | Moved for good. 308 keeps the method | Browsers remember this one for a long time |
+| 302, 307 | Moved for now. 307 keeps the method | |
+| 304 | Your copy is still good | Caching, not an error |
+| 400 | I cannot read this request | Bad syntax, headers too large |
+| 401 | I do not know who you are | Not logged in, in spite of the name "Unauthorized" |
+| 403 | I know, and you may not | Permissions, or a firewall for web traffic |
+| 404 | There is nothing here | |
+| 429 | Too many requests | Rate limit. Look for `Retry-After` |
+| 500 | The application failed | Its own log |
+| 502 | The server behind me gave a bad answer, or hung up | The connection between proxy and application |
+| 503 | I cannot serve this right now | Overload, maintenance, no healthy server left |
+| 504 | The server behind me took too long | A slow query, or a timeout that is too short |
+
+The three gateway errors come from a proxy or load balancer, not from your application. So 502 and 504 may leave no trace in the application's log.
+
+### Three versions
+
+| | HTTP/1.1 | HTTP/2 | HTTP/3 |
+| --- | --- | --- | --- |
+| Runs on | TCP | TCP | <Term id="quic">QUIC</Term>, over UDP |
+| Format | Text | Binary | Binary |
+| Requests at once on one connection | One | Many | Many |
+| A lost packet stops | That connection | All requests on the connection | Only the request it belongs to |
+| Encryption | Optional | Browsers require it | Always |
+| How the client finds out | The default | ALPN in the TLS handshake | `Alt-Svc` header or an HTTPS record in DNS |
+
+Browsers work around the HTTP/1.1 limit by opening about six connections per site. HTTP/2 needs only one. The animation shows the price of that, called <Term id="head-of-line">head-of-line blocking</Term>, and [lesson 7](/lessons/udp-quic/) explains how QUIC avoids it.
+
+The version belongs to a connection, not to a site. It is normal that a browser speaks HTTP/3 to the CDN, the CDN speaks HTTP/2 to your load balancer, and that one speaks HTTP/1.1 to your application.
+
+### Cookies and sessions
+
+HTTP forgets you after every request. A <Term id="cookie">cookie</Term> is a small text that the server hands out with `Set-Cookie` and that the browser sends back every time.
+
+1. You log in. The server creates a <Term id="session">session</Term> and answers `Set-Cookie: session=9f2c61…`.
+2. The browser stores it and adds `Cookie: session=9f2c61…` to each later request.
+3. The server looks up `9f2c61…` and knows that it is you.
+
+There are two ways to keep the state. With a session id, the server stores the data and the cookie is only a key. You can end a session at once, but every server needs access to the store. With a signed token, such as a JWT, the data is in the token. Nobody needs a lookup, but you cannot easily take a token back before it expires.
+
+Either way, **whoever has the cookie is the user**. The flags that protect it are in [lesson 15](/lessons/browser-security/).
+
+### Keep-alive, and who hangs up first
+
+Opening a connection costs round trips, so both sides keep it open for the next request. Each side has its own idle limit. If the limits are in the wrong order, you get a fault that is hard to catch:
+
+1. A proxy keeps an open connection to your application.
+2. The application has a limit of 5 seconds. It closes the connection.
+3. At the same moment, the proxy sends a request on it.
+4. The proxy gets a reset instead of an answer, and the user gets a 502.
+
+It hits one request in thousands, mostly in quiet times. The rule: **the side that receives requests must wait longer than the side that sends them.** So the application's limit must be longer than the proxy's, and the proxy's must be longer than that of whatever is in front of it.
+
+<Note title="Vendor facts, checked on 2026-12-23">
+**Node.js** closes idle connections after 5 seconds by default. Since versions 24.6 and 22.19 it adds one second of tolerance. **AWS Application Load Balancer** keeps them for 60 seconds, and its documentation tells you to give the application a longer limit. **nginx** keeps idle connections to your application for 60 seconds. Set the application to 65 seconds or more behind either of them.
+</Note>
+
+### WebSockets
+
+In HTTP the client always speaks first. For a chat or a live price, the server needs to start. A <Term id="websocket">WebSocket</Term> begins as an ordinary request that asks to switch. The server answers 101, and from then on both sides send messages whenever they like, over the same connection.
+
+This changes things for everything in between. A proxy must be told to pass the switch on. Idle limits hit connections that are quiet but healthy, so send a ping every 30 seconds or so. And a deployment cuts thousands of long connections at once, so clients need to reconnect after a random delay.
+
+If only the server needs to talk, look at server-sent events first. They are plain HTTP and need no special support.
+
+### Web server and application server
+
+| | Web server | Application server |
+| --- | --- | --- |
+| Job | Speak HTTP well: files, TLS, compression, limits, passing on | Run your code |
+| Examples | nginx, Apache, Caddy | Gunicorn, Tomcat, Puma, Node.js |
+| Slow clients | Handles thousands cheaply | Each one may block a worker |
+| Breaks with | 502, 503, 504 | 500 |
+
+The line is not sharp. Many application servers speak HTTP well enough, and many web servers can run code. The usual set-up puts a web server or a load balancer in front, because it copes better with slow and hostile clients.
+
+## For software engineers
+
+**Give every call a timeout and a retry rule.** Retry idempotent requests, with a growing and random pause, and only a few times. For a POST that must not happen twice, let the client send a unique key with it, and let the server ignore a key that it has seen.
+
+**Reuse connections.** Create one HTTP client when the program starts and share it. A new client per request means a new TCP and TLS handshake per request.
+
+**Use the status codes honestly.** An error page with status 200 fools caches, monitoring and the load balancer.
+
+**Keep headers small.** Many servers refuse a header that is larger than about 8 KB. Large cookies are the usual reason for a 400 that only some users see.
+
+**Do not build links from the `Host` header** without checking it against a list of your own names. The client can write anything there.
+
+## For security engineers
+
+<Rows
+  label="Attacks at the HTTP layer"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['Request smuggling: proxy and application disagree about where a request ends, so an attacker hides a second one inside the first', 'Requests in the application log that the proxy never logged; answers that reach the wrong user; `Content-Length` and `Transfer-Encoding` in one request', 'HTTP/2 all the way to the application, or a proxy that rejects unclear requests; keep both sides updated'],
+    ['Session theft: a stolen cookie is as good as a password', 'One session used from two countries or two kinds of browser', 'The flags `Secure`, `HttpOnly` and `SameSite`; short sessions; a new session id after login'],
+    ['Forged `Host` header: a password reset link that points to the attacker', 'Requests with a `Host` that is not yours', 'Accept only known names; refuse the rest at the web server'],
+    ['Slow requests: a client sends one byte every few seconds and holds a worker', 'Many open requests, little traffic', 'Time limits for headers and body; a proxy that waits for the whole request'],
+    ['WebSocket opened from a foreign page, with the cookies of the user', 'An unknown `Origin` in the handshake', 'Check `Origin` in the handshake. The same-origin policy does not do it for you'],
+  ]}
+/>
+
+**Request smuggling deserves attention** because it breaks the assumption that everything behind the proxy has been checked. A web application firewall sees one harmless request. The application sees two.
+
+**Hiding the version is not a defence.** Removing `Server: nginx/1.26.3` is fine and stops nobody. Updating nginx does.
+
+**Log what you will need:** time, method, path, status, bytes, duration, the client's address as your own proxy saw it, and a request id that all systems share. Never log cookies, `Authorization` headers or query strings that contain secrets.
+
+## Try it
+
+The output comes from a private test network with nginx in front of two copies of a small application, run on 2026-12-23 and shortened. For your own tests, use a site of yours.
+
+### See the whole conversation
+
+<Terminal
+  command="curl -v http://www.example.com/"
+  output={`
+* Connected to www.example.com (203.0.113.10) port 80
+> GET / HTTP/1.1
+> Host: www.example.com
+> User-Agent: curl/8.14.1
+> Accept: */*
+>
+< HTTP/1.1 200 OK
+< Server: nginx/1.26.3
+< Content-Type: text/plain
+< Content-Length: 6
+< Connection: keep-alive
+<
+app-1
+* Connection #0 to host www.example.com left intact
+`}
+/>
+
+Lines with `>` went out, lines with `<` came back, and lines with `*` are notes from `curl`. The last line says that the connection stays open for a next request.
+
+### Which version did I get?
+
+<Terminal
+  command={`curl -so /dev/null -w '%{http_version}\\n' https://www.example.com/`}
+  output={`
+2
+`}
+/>
+
+Add `--http1.1` to force the older version. For HTTP/3, `curl --http3 -I https://example.com` works if your `curl` was built with it: `curl -V` then lists `HTTP3`. A real run against example.com answered like this:
+
+<Terminal
+  command="curl --http3 -sI https://example.com"
+  output={`
+HTTP/3 200
+content-type: text/html; charset=utf-8
+age: 3978
+alt-svc: h3=":443"; ma=86400
+`}
+/>
+
+The last line is how a server announces HTTP/3 to clients that came with HTTP/2.
+
+### Watch a connection being reused, and one that died
+
+<Terminal
+  command="curl -v --rate 8/m http://10.0.0.11:8080/a http://10.0.0.11:8080/b"
+  output={`
+* Connected to 10.0.0.11 (10.0.0.11) port 8080
+* Connection #0 to host 10.0.0.11 left intact
+* Connection 0 seems to be dead
+* shutting down connection #0
+*   Trying 10.0.0.11:8080...
+* Connected to 10.0.0.11 (10.0.0.11) port 8080
+`}
+/>
+
+`--rate 8/m` leaves about seven seconds between the two requests. This application hangs up after five. Here `curl` noticed in time and connected again. If the close and the next request cross on the way, a proxy cannot notice, and that is the 502 from above. Without `--rate`, the second request says `Re-using existing http: connection`.
+
+### Look at the switch to a WebSocket
+
+<Terminal
+  command={`curl -i --http1.1 --max-time 2 \\
+  -H 'Connection: Upgrade' -H 'Upgrade: websocket' \\
+  -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \\
+  http://www.example.com/ws`}
+  output={`
+HTTP/1.1 101 Switching Protocols
+Connection: upgrade
+Upgrade: websocket
+Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+`}
+/>
+
+A 101 shows that every proxy on the way passed the switch on. A 400 or 426 means that one of them did not. The key is the example from the standard, so you can compare the answer.
+
+## When it breaks
+
+<Rows
+  label="Common HTTP failures"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['A few 502s per day, no error in the application log', 'The application closes idle connections before the proxy does', 'Compare the two idle limits; `nc 10.0.0.11 8080`, send one request and count the seconds until it closes'],
+    ['502s for some seconds after each deployment', 'Old processes stop while requests are still coming in', 'Compare the time of the errors with the deployment; see draining in lesson 13'],
+    ['504 after almost exactly 60 seconds', 'The proxy gives up. 60 seconds is a common default', '`curl -so /dev/null -w "%{http_code} %{time_total}"` against the proxy, then directly against the application'],
+    ['Only some users get a 400', 'Their cookies are too large', '`curl -v` with a long `Cookie` header; the error log of the web server'],
+    ['The site works by name but not by address', 'The server chooses the site by `Host`', '`curl -H "Host: www.example.com" http://203.0.113.10/`'],
+    ['A redirect goes round in circles', 'TLS ends at the load balancer, so the application sees HTTP and redirects to HTTPS again', '`curl -sIL` shows the same `Location` again and again; check `X-Forwarded-Proto`'],
+    ['A WebSocket drops after exactly one minute', 'An idle limit on the way', 'Send a ping every 30 seconds and see whether it lasts'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="A user reports a 502. The application log shows nothing at that time. What does that tell you?">
+The error came from a proxy or load balancer that got no valid answer from the application. Perhaps the connection was refused, or it was closed while the request was on its way. Look at the proxy's error log, and compare the idle limits of both.
+</Check>
+
+<Check q="Why may a proxy repeat a PUT but not a POST?">
+PUT is idempotent: replacing the same thing twice gives the same result. POST is not. Doing it twice could create two orders or charge a card twice.
+</Check>
+
+<Check q="An application keeps idle connections for 5 seconds, and the load balancer in front of it for 60. Which one should you change?">
+The application. It must wait longer than the load balancer, for example 65 seconds. Then it is always the load balancer that closes, and it never sends a request on a connection that is about to go away.
+</Check>
+
+<Check q="What is the difference between 401 and 403?">
+401 means that the server does not know who you are, so logging in may help. 403 means that it knows, or does not care, and still refuses. Logging in again will not help.
+</Check>
+
+<Check q="Your site is protected by a web application firewall. How can request smuggling get past it?">
+The firewall and the application disagree about where the first request ends. The firewall checks what it takes to be one request. The application reads the rest as a second one that nobody has checked.
+</Check>

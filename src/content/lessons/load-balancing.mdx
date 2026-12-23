@@ -1,0 +1,315 @@
+---
+description: Layer 4 against layer 7, health checks and draining, X-Forwarded-For read the safe way, timeouts and retries, and what a CDN may cache.
+minutes: 23
+checked: 2026-12-23
+keywords: [proxy, reverse proxy, forward proxy, transparent proxy, load balancer, layer 4, layer 7, round robin, least connections, health check, draining, sticky session, direct server return, dsr, x-forwarded-for, proxy protocol, timeout, retry, circuit breaker, cdn, cache-control, etag, purge, origin]
+reading:
+  - title: 'RFC 9111: HTTP Caching'
+    url: https://www.rfc-editor.org/rfc/rfc9111
+    note: What a cache may keep, and for how long.
+  - title: 'RFC 5861: stale-while-revalidate and stale-if-error'
+    url: https://www.rfc-editor.org/rfc/rfc5861
+    note: Two short directives that hide a slow or broken origin.
+  - title: 'RFC 7239: Forwarded HTTP Extension'
+    url: https://www.rfc-editor.org/rfc/rfc7239
+    note: The standard form of X-Forwarded-For, and why its values cannot be trusted by themselves.
+  - title: The PROXY protocol
+    url: https://www.haproxy.org/download/3.3/doc/proxy-protocol.txt
+    note: Passes the client address on without touching the application protocol.
+  - title: 'nginx: ngx_http_upstream_module'
+    url: https://nginx.org/en/docs/http/ngx_http_upstream_module.html
+    note: Algorithms, failure limits and connection reuse in one widely used proxy.
+  - title: 'Envoy: circuit breaking'
+    url: https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking
+    note: Limits that fail quickly on purpose.
+  - title: 'gRPC: load balancing'
+    url: https://grpc.io/blog/grpc-load-balancing/
+    note: Why one long connection defeats a layer 4 balancer, and the ways out.
+  - title: 'Cloudflare: benefits of a CDN'
+    url: https://www.cloudflare.com/learning/cdn/cdn-benefits/
+    note: A short overview for beginners.
+  - title: 'Cloudflare: caching static and dynamic content'
+    url: https://www.cloudflare.com/learning/cdn/caching-static-and-dynamic-content/
+    note: Which kind of content can be cached, in simple words.
+---
+
+## In one minute
+
+A proxy speaks for somebody else. A reverse proxy speaks for your servers: it takes the requests and hands them on. A load balancer is a reverse proxy that chooses between several servers. It works either with connections, at layer 4, or with single requests, at layer 7, and that choice decides what it can do. A CDN is a reverse proxy in many cities that also keeps copies. All of them solve real problems and add one: your application no longer sees the client, only the last proxy.
+
+## Animation
+
+The same requests go through both kinds of balancer. Then try one long gRPC connection, and a server that is running but broken.
+
+<SceneFigure id="A14" />
+
+## How it works
+
+### Three kinds of proxy
+
+| | Works for | Who knows about it | Examples |
+| --- | --- | --- | --- |
+| <Term id="forward-proxy">Forward proxy</Term> | The clients | The client is configured to use it | A company proxy that filters and logs web access |
+| <Term id="reverse-proxy">Reverse proxy</Term> | The servers | The client thinks it is the server | nginx, HAProxy, Envoy, a cloud load balancer, a CDN |
+| <Term id="transparent-proxy">Transparent proxy</Term> | The network | Neither side. Traffic is redirected into it | A hotel login page, a service mesh, some provider caches |
+
+A quick test: if the client's settings name the proxy, it is a forward proxy. If the DNS name of the site points to it, it is a reverse proxy.
+
+### Layer 4 or layer 7
+
+| | Layer 4 | Layer 7 |
+| --- | --- | --- |
+| Chooses for each | Connection | Request |
+| Sees | Addresses and ports | Method, path, headers, cookies |
+| Needs your certificate | No, TLS passes through | Yes, to read anything |
+| Can | Carry any TCP or UDP protocol with little delay | Route by path, retry, add headers, cache, check requests |
+| Choose it for | Databases, mail, very high volume, TLS that must reach the server | Web sites, APIs, gRPC |
+
+Many sites use both: a layer 4 balancer in front, and several layer 7 proxies behind it.
+
+<Note title="Vendor facts, checked on 2026-12-23">
+On AWS, the **Network Load Balancer** works at layer 4 and the **Application Load Balancer** at layer 7. The older **Classic Load Balancer** can do either, depending on how its listener is set. So "classic" is a product name, not a word for layer 4.
+</Note>
+
+### How a server is chosen
+
+| Method | Idea | Good when |
+| --- | --- | --- |
+| Round robin | Take turns | Requests cost about the same |
+| Weighted | Take turns, but some get more | Servers differ in size, or a new version should get 5% |
+| Least connections | The one with the fewest open | Requests take very different times |
+| Random two | Pick two at random and take the less busy one | Many balancers that do not know about each other |
+| Hash of address or key | The same input always goes to the same server | Caches; UDP and QUIC without shared state |
+
+With a plain hash, one more server moves nearly every key. **Consistent hashing** moves only a small part.
+
+### Health checks and draining
+
+A <Term id="health-check">health check</Term> asks each server regularly whether it can work. The animation shows why the question matters: an open port is not a working application.
+
+Set it up so that it notices a dead server within some seconds, but does not throw one out because of a single slow answer. Typical values are one check every 5 to 10 seconds and two or three failures in a row. There are also passive checks: the balancer watches real requests and avoids a server that fails.
+
+If a server is to be stopped, let it finish first. This is <Term id="draining">draining</Term>:
+
+1. The server's health check starts to fail, or the platform takes it off the list.
+2. The balancer sends no new requests but lets the running ones finish.
+3. The server waits until the balancer has surely noticed, completes its work and exits.
+
+If step 3 comes too early, you see 502s for a few seconds after every deployment.
+
+### Sticky sessions
+
+A <Term id="sticky-session">sticky session</Term> sends one user always to the same server, with a cookie or a hash of the address. It helps old applications that keep the shopping cart in memory. The price is uneven load, and a lost cart when that server goes away. It is better to keep the state in a shared store, so that any server can answer.
+
+### Direct server return
+
+Normally the answers go back through the balancer. Answers are usually much larger than requests, so the balancer's line fills up with them. With <Term id="dsr">direct server return</Term>, the balancer forwards only the requests, and each server answers the client directly, using the address of the balancer. Every server has that address too, but must not answer ARP for it. It is fast, works only at layer 4, and is hard to debug, because the balancer sees only half of each conversation.
+
+### Who is the client?
+
+Your application sees a connection from the proxy. There are two ways to pass on the real address.
+
+- **<Term id="x-forwarded-for">X-Forwarded-For</Term>** is an HTTP header. Each proxy adds the address that connected to it, at the right end.
+- **<Term id="proxy-protocol">PROXY protocol</Term>** is one line before the first byte of the connection. It works for any TCP protocol. Both sides must be set up for it. The server should accept it only from the balancer, because a client could send such a line too.
+
+Now the part that many guides get wrong. They say that the leftmost address is the client. But a client can send its own `X-Forwarded-For`, and the proxies add theirs behind it:
+
+```text
+X-Forwarded-For: 198.51.100.7, 203.0.113.5
+                 └ sent by      └ added by
+                   the client     our own proxy
+```
+
+**Read it from the right.** Skip the addresses of your own proxies. The first one that is not yours is the last address that somebody you trust has seen. Everything to the left of it is a claim. Here the client is `203.0.113.5`, and `198.51.100.7` is made up.
+
+### Timeouts, retries and circuit breakers
+
+**Timeouts** should get shorter from the outside in. If the browser waits 30 seconds, the proxy 60 and the application 90, then the servers keep working on answers that nobody wants any more. Turn it round.
+
+**Retries** hide small faults and make big ones worse. If three layers each try three times, one click becomes 27 requests to a database that is already struggling. Retry in one place, only for requests that are safe to repeat, with a random pause and an upper limit for the whole.
+
+A **<Term id="circuit-breaker">circuit breaker</Term>** gives up early on purpose. After too many failures it answers with an error at once, without asking the broken server. After a while it lets a few requests through to see whether things are better. A quick error is kinder than a slow one: it frees the caller and gives the server room to recover.
+
+### What a CDN does
+
+<SceneFigure id="A15" />
+
+A <Term id="cdn">CDN</Term> puts servers close to your users. You gain four things:
+
+- **Distance.** TCP and TLS are set up with a server that is 10 ms away and not 150. This helps even if nothing is cached.
+- **Load.** The <Term id="origin-server">origin</Term>, your own server, answers only what the edge does not have.
+- **Size.** A CDN can take in more traffic than you can, which matters in an attack.
+- **Failure.** Some CDNs can go on serving an old copy while your origin is down.
+
+### What may be cached?
+
+The origin decides with one header, `Cache-Control`.
+
+| Value | Meaning | Use it for |
+| --- | --- | --- |
+| `public, max-age=31536000, immutable` | Keep it for a year | Files with a version in the name |
+| `public, max-age=60` | Keep it for a minute | A front page that everyone sees |
+| `s-maxage=600` | Ten minutes, but only for shared caches | You can purge the CDN, but not the browsers |
+| `no-cache` | Keep it, but ask before each use | HTML that must be current |
+| `private` | Only the user's own browser | Pages for one person |
+| `no-store` | Keep it nowhere | Bank statements, tokens |
+
+`no-cache` does not mean "do not cache". That is `no-store`. And if you send nothing at all, a cache may guess a lifetime, so always say what you want.
+
+**Static or dynamic is the wrong question.** Ask instead: is this answer the same for everybody, and for how long? A list of prices is made by a program, and may still be cached for a minute. At a thousand requests per second, one minute saves nearly 60,000 calls.
+
+If an answer depends on a request header, name it in `Vary`. Otherwise the French page may be served to somebody who asked for English.
+
+## For software engineers
+
+**Make the health check honest and cheap.** It should fail if this server cannot work. It should not fail because a shared database is slow, or all servers leave at the same moment and nothing is left.
+
+**Handle the stop signal.** On SIGTERM: report "not ready", wait a few seconds, stop accepting, finish what is running, exit.
+
+**Keep the idle limits in order.** Your application must keep idle connections open for longer than the proxy does. [Lesson 9](/lessons/http/) explains the 502s that follow otherwise.
+
+**Give files a hash in their name.** Then you never need to purge them, and a deployment cannot mix old and new parts.
+
+**Do not cache what you set a cookie on.** One stored `Set-Cookie` can log a stranger in as somebody else.
+
+## For security engineers
+
+<Rows
+  label="Attacks around proxies and caches"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['Forged `X-Forwarded-For` to get around a rate limit or an allow list', 'Private or impossible addresses at the left end; one real source with many claimed ones', 'Read from the right; delete the header at the first proxy that you own'],
+    ['Going around the CDN or the web application firewall, straight to the origin', 'Requests to the origin that do not come from the CDN', 'Allow only the addresses of the CDN, and also check a client certificate or secret header, because other customers share those addresses'],
+    ['Web cache deception: a victim opens `/account/x.css`, and the cache stores the private page as a style sheet', 'Personal pages with a file ending in the cache keys', '`Cache-Control: no-store` on private pages; let the cache obey headers, not file endings'],
+    ['Cache poisoning: an unusual header changes the answer, and the cache gives it to everybody', 'The same address with different content', 'Do not build content from headers that are not part of the cache key; drop unknown headers at the edge'],
+    ['An open forward proxy that anyone can use', 'Requests for foreign sites in the log', 'Ask for a login; never publish a forward proxy'],
+    ['Server-side request forgery through a proxy', 'Requests to internal addresses such as 169.254.169.254', 'A fixed list of targets; no addresses that come from the user'],
+  ]}
+/>
+
+**The proxy is a good place for controls.** All requests pass it, so it can end TLS, limit rates, check sizes and write the log. It is also a good target. Its admin page must not be public, and its private keys are the keys of all your sites.
+
+**Write both addresses into the log**: the one that connected, and the one worked out from the header. During an attack you will want to compare them.
+
+## Try it
+
+The output comes from a private test network, run on 2026-12-23. nginx and HAProxy stood in front of two copies of a small application that answers with its own name.
+
+### Connection or request?
+
+<Terminal
+  command={`curl -s http://www.example.com:8004/{1,2,3,4}   # HAProxy in TCP mode
+curl -s http://www.example.com:8007/{1,2,3,4}   # HAProxy in HTTP mode`}
+  output={`
+app-1
+app-1
+app-1
+app-1
+app-1
+app-2
+app-1
+app-2
+`}
+/>
+
+`curl` sends all four requests over one connection. In TCP mode the balancer chose once. In HTTP mode it chose four times.
+
+### Forge the client address
+
+<Terminal
+  command="curl -s -H 'X-Forwarded-For: 198.51.100.7' https://www.example.com/whoami"
+  output={`
+app-2
+`}
+/>
+
+The log of the application then showed:
+
+```text
+10.0.0.5 "GET /whoami HTTP/1.1" xff=198.51.100.7, 203.0.113.5
+```
+
+`10.0.0.5` is the proxy. `203.0.113.5` is where the request really came from. The first address is the lie. Send this to your own site and see which address it believes.
+
+### Hit, miss and "not modified"
+
+<Terminal
+  command="curl -sI https://www.example.com/logo.svg"
+  output={`
+HTTP/2 200
+content-type: image/svg+xml
+content-length: 7
+etag: "v7"
+cache-control: public, max-age=60
+x-cache: MISS
+`}
+/>
+
+The second time, the last line said `x-cache: HIT`. The name of this header differs between products. Now ask as a browser that already has version 7:
+
+<Terminal
+  command={`curl -sI -H 'If-None-Match: "v7"' https://www.example.com/logo.svg`}
+  output={`
+HTTP/2 304
+etag: "v7"
+cache-control: public, max-age=60
+x-cache: HIT
+`}
+/>
+
+There is no content length, because no content was sent.
+
+### Stop a server and watch
+
+<Terminal
+  command="for i in 1 2 3; do curl -s http://www.example.com:8007/; done"
+  output={`
+<html><body><h1>503 Service Unavailable</h1>
+No server is available to handle this request.
+</body></html>
+app-2
+app-2
+`}
+/>
+
+`app-1` had just been killed. One request still went to it and failed. After that, the balancer left it out. A health check cannot prevent this first error. A retry of safe requests or proper draining can.
+
+## When it breaks
+
+<Rows
+  label="Common failures around proxies"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['502s for some seconds after each deployment', 'No draining: servers stop while they still get requests', 'Compare the time in the proxy log with the time at which the process stopped'],
+    ['All gRPC calls land on one server', 'A layer 4 balancer and one long connection', "`ss -Htn state established '( sport = :50051 )'` on each server"],
+    ['The application log shows only one client address', 'It is the address of the proxy', 'Look for `X-Forwarded-For`; switch on trusted proxies in the application'],
+    ['503 although the servers are running', 'All health checks fail: wrong path, a redirect, or a 401', '`curl -i http://10.0.0.11:8080/health` from the balancer'],
+    ['504 after a fixed time', 'The timeout of the proxy is shorter than the request takes', 'Measure the application directly. Ours answered 504 after 3.0 s with a limit of 3 s'],
+    ['Users see an old version', 'A long `max-age` without a version in the name', '`curl -sI` and read `Age` and `Cache-Control`'],
+    ['A user sees the data of somebody else', 'A private page was cached. Treat it as an incident', 'Purge at once; then `curl -sI` twice and look for `Age` on a private page'],
+    ['The hit rate is close to zero', 'Every address is different, for example because of tracking parameters, or `Set-Cookie` on everything', 'Compare the cache keys; remove useless parameters at the edge'],
+    ['After switching on PROXY protocol, everything fails', 'Only one of the two sides speaks it', 'The server log shows a strange first line that begins with `PROXY`'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="A gRPC service has two servers behind a layer 4 balancer. One is at 100%, the other is idle. Why, and what helps?">
+Clients keep one HTTP/2 connection open and send all calls through it. The balancer chooses only when a connection opens. Use a layer 7 balancer, let the clients choose between servers, or close connections after some minutes.
+</Check>
+
+<Check q="Your proxy is 10.0.0.5. The application gets a connection from it with X-Forwarded-For: 192.0.2.1, 198.51.100.7. Which address do you use for the rate limit?">
+198.51.100.7. It was added by your own proxy, and it is the first one from the right that is not yours. The client could have written 192.0.2.1 itself.
+</Check>
+
+<Check q="What is the difference between no-cache and no-store?">
+`no-cache` allows storing, but the copy must be checked with the origin before each use. `no-store` forbids storing it at all.
+</Check>
+
+<Check q="A colleague adds a check of the shared database to the health check of every server. What can go wrong?">
+If the database has a short problem, all servers fail their check at once. The balancer takes all of them out, and a small fault becomes a complete outage.
+</Check>
+
+<Check q="You moved your site behind a CDN with a web application firewall. How might an attacker still reach your server unfiltered?">
+Directly, if they find its address, for example in old DNS records or certificate logs. Let the origin accept only connections from the CDN, and check a certificate or secret as well.
+</Check>

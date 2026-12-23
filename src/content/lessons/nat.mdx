@@ -1,0 +1,245 @@
+---
+description: How many hosts share one public address, what SNAT, DNAT and PAT mean, and what fails when ports run out or idle entries expire.
+minutes: 17
+checked: 2026-12-23
+keywords: [nat, snat, dnat, pat, napt, masquerade, port forwarding, conntrack, connection tracking, port exhaustion, snat exhaustion, idle timeout, keepalive, hairpin, nat loopback, egress ip, static ip, cgnat, nat gateway]
+reading:
+  - title: 'RFC 3022: Traditional IP Network Address Translator'
+    url: https://www.rfc-editor.org/rfc/rfc3022
+    note: The classic description of address and port translation.
+  - title: 'RFC 4787: NAT Behavioral Requirements for UDP'
+    url: https://www.rfc-editor.org/rfc/rfc4787
+    note: How a well-behaved NAT treats UDP, including hairpinning and time limits.
+  - title: 'RFC 5382: NAT Behavioral Requirements for TCP'
+    url: https://www.rfc-editor.org/rfc/rfc5382
+    note: The same for TCP. Compare its time limits with those of your cloud.
+  - title: 'RFC 6302: Logging Recommendations for Internet-Facing Servers'
+    url: https://www.rfc-editor.org/rfc/rfc6302
+    note: Why a log needs the source port too. It is only two pages of advice.
+  - title: 'Linux kernel: connection tracking settings'
+    url: https://docs.kernel.org/networking/nf_conntrack-sysctl.html
+    note: Every time limit and table size, with defaults.
+  - title: 'AWS: NAT gateway basics'
+    url: https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html
+    note: Limits of one managed NAT service.
+  - title: 'Azure: SNAT with Azure NAT Gateway'
+    url: https://learn.microsoft.com/en-us/azure/nat-gateway/nat-gateway-snat
+    note: How ports are handed out and reused.
+---
+
+## In one minute
+
+Private addresses such as `192.168.1.20` mean nothing on the internet. Network address translation, or NAT, lets the hosts behind a router share one public address. The router replaces the source address of each outgoing packet with its own, and notes in a table which connection belongs to whom. When an answer comes back, it looks in the table and puts the old address in again. Nearly every strange NAT problem has its roots in that table: it is full, it forgot something, or it never had an entry.
+
+## Animation
+
+Follow one packet out and back. Then let the ports run out, and leave a connection idle for too long.
+
+<SceneFigure id="A16" />
+
+## How it works
+
+### Three words for three directions
+
+| Name | Changes | Who starts the connection | Typical use |
+| --- | --- | --- | --- |
+| <Term id="snat">SNAT</Term> | The source address | Somebody inside | Going out to the internet |
+| <Term id="dnat">DNAT</Term> | The destination address | Somebody outside | Publishing an internal server. At home it is called port forwarding |
+| <Term id="pat">PAT</Term> | Address **and** port | Somebody inside | Many hosts behind one address |
+
+In daily life, "NAT" nearly always means SNAT with PAT. Linux calls the version that uses whatever address the interface has at the moment `MASQUERADE`.
+
+Whichever kind it is, the translation is undone for the answers. You write a rule for the first packet, and the table takes care of the rest.
+
+### The table
+
+The device keeps one line for each connection. This is <Term id="conntrack">connection tracking</Term>, or conntrack. A line holds both views: how the connection looks inside and how it looks outside.
+
+| Inside | Outside | Talks to |
+| --- | --- | --- |
+| 192.168.1.20, port 51000 | 203.0.113.5, port 40001 | 203.0.113.10, port 80 |
+| 192.168.1.30, port 51000 | 203.0.113.5, port 40002 | 203.0.113.10, port 80 |
+
+Many devices keep the original port if it is free, and change it only when two hosts collide. So do not be surprised if the port looks the same on both sides.
+
+ICMP has no ports. For a ping, the device uses the identifier in the packet instead.
+
+### How many connections fit?
+
+A port has 16 bits, so one address has at most 65,535 of them, and a little fewer in practice. But this limit counts **for each destination**. The answers only have to be told apart, and a different server is enough for that. One public address can hold 60,000 connections to one server and 60,000 more to another.
+
+So you rarely run out by browsing. You run out when many machines call **the same** address and port: one payment API, one database, one proxy. This is <Term id="port-exhaustion">port exhaustion</Term>.
+
+It gets worse with short connections, because a port stays reserved for a while after the connection has closed. At 1,000 new connections per second, and with two minutes for each port, you would need 120,000 ports.
+
+<Note title="Vendor facts, checked on 2026-12-23">
+An **AWS NAT gateway** handles up to 55,000 connections at the same time to each destination per address, with up to 8 addresses. The metric to watch is `ErrorPortAllocation`. An **Azure NAT Gateway** offers 64,512 ports per public address. In Azure, new virtual networks have no way out to the internet by default, so you must add one yourself.
+</Note>
+
+### When does an entry go away?
+
+For TCP, the device sees the FIN or RST and cleans up soon afterwards. But a connection may also just go quiet, because a laptop was closed or a cable was pulled. For that case there is an idle limit, and the numbers are far apart.
+
+| Device | TCP, idle | UDP |
+| --- | --- | --- |
+| The standards ask for | At least 2 hours 4 minutes | At least 2 minutes |
+| Linux default | 5 days | 30 seconds, or 2 minutes for a longer exchange |
+| AWS NAT gateway | 350 seconds | 350 seconds |
+| Azure NAT Gateway | 4 minutes, can be raised to 120 | 4 minutes |
+
+Values from the documentation, checked on 2026-12-23. The two managed services are far below what the standard asks for, and far below the two hours that TCP keepalive waits by default. That is why database connections break after a quiet lunch break.
+
+### Hairpin
+
+You publish a home server: `203.0.113.5`, port 8080, leads to `192.168.1.20`. From outside it works. From your own sofa, the same address may not. The packet has to go to the router and turn round, like a <Term id="hairpin">hairpin</Term>.
+
+There is a trap. If the router changes only the destination, the server sees that the client is a neighbour and answers it directly. The client gets an answer from `192.168.1.20`, although it asked `203.0.113.5`, and throws it away. So the router must change the source too. The other way out is to give the name a different address inside the network, which is called split DNS.
+
+### One address for going out
+
+Partners often ask: "Which address do you come from? We will allow it." Servers in a cloud come and go, so their own addresses are useless for this. Send the traffic through a NAT with a fixed public address, the <Term id="egress-ip">egress address</Term>, and give the partner that one.
+
+Tell them all of your addresses: one per zone, and those of your second region. And remember what the rule means. It allows everyone behind that NAT. It is a filter, not a login.
+
+### NAT is not a firewall
+
+A packet that nobody asked for finds no line in the table and goes nowhere. This feels like protection, and it is a side effect. NAT does not stop anything from going out, it does not look at what comes back, and it ends where IPv6 begins, because there every host can have a public address. Use a firewall with real rules for both versions.
+
+### NAT behind NAT
+
+Many mobile and some home providers run out of addresses themselves. They put a second NAT in their network, called carrier-grade NAT or <Term id="cgnat">CGNAT</Term>. Your router then gets an address from `100.64.0.0/10` or another private one. Port forwarding on your own router no longer helps, and hundreds of customers share one public address.
+
+## For software engineers
+
+**Reuse connections.** A pool or HTTP keep-alive turns thousands of ports into a few. This is the first and best cure for port exhaustion, and it makes your program faster too.
+
+**Send a keepalive** on every long connection, more often than the shortest limit on the way. For cloud NAT, 60 seconds is a good value. In most database drivers this is one setting. Relying on the system default means two hours.
+
+**Expect a dead connection.** Test a pooled connection before use, or give it a maximum age below the idle limit. Then the first query of the morning does not fail.
+
+**Do not treat an address as a user.** An office, a school or a mobile network sits behind one address. A limit of ten logins per address and hour will lock out honest people.
+
+**Do not put addresses in your protocol.** The address that your program sees locally is not the one that others see. Protocols such as FTP and SIP send addresses as data and have had trouble with NAT for decades.
+
+## For security engineers
+
+<Rows
+  label="NAT from the security side"
+  columns={['Risk', 'Evidence', 'Controls']}
+  rows={[
+    ['A forgotten DNAT rule publishes an internal service', 'Your own public addresses answer on ports that nobody can explain', 'List all rules regularly; scan your own addresses from outside; give each rule an owner and an end date'],
+    ['A device in the home or office network opens a port by itself, with UPnP', 'New rules on the router', 'Switch UPnP off'],
+    ['The table is filled on purpose or by an infected host', '`nf_conntrack: table full, dropping packet` in the kernel log', 'Limits per host; a larger table; short limits for connections that are not complete'],
+    ['An incident points to your public address, and you cannot say which host it was', 'The log contains only the outside address', 'Log the translations: time, inside address and port, outside address and port'],
+    ['Data leaves through the shared exit unnoticed', 'Large flows to unknown destinations', 'Flow logs before the NAT; rules for outgoing traffic; a proxy'],
+  ]}
+/>
+
+**For every log on a public server, write down the source port and the exact time in UTC.** Behind CGNAT, one address stands for hundreds of people. Without the port, the provider cannot say who it was. RFC 6302 recommends exactly this.
+
+**Look at traffic before it is translated.** After the NAT, a hundred servers look like one. Place sensors and flow logs on the inside.
+
+**An address on an allow list is weak proof.** Everyone who shares the NAT gets through, including a guest network that somebody attached to it. Ask for a login or a client certificate as well.
+
+## Try it
+
+The output comes from a private test network, run on 2026-12-23 and shortened. A Linux router with one public address stands between two clients and a server. The commands for the router need root.
+
+### The same packet on both sides
+
+<Terminal
+  command={`tcpdump -ni lan0 'tcp port 80'   # inside
+tcpdump -ni wan0 'tcp port 80'   # outside`}
+  output={`
+inside   192.168.1.20.51000 > 203.0.113.10.80: Flags [S], seq 870821985
+outside  203.0.113.5.51000 > 203.0.113.10.80: Flags [S], seq 870821985
+`}
+/>
+
+The same sequence number, so it is the same packet. Only the source address has changed. This Linux router kept the port, because it was free.
+
+### Read the table
+
+<Terminal
+  command="conntrack -L -p tcp --state ESTABLISHED"
+  output={`
+tcp 6 431998 ESTABLISHED
+    src=192.168.1.20 dst=203.0.113.10 sport=60334 dport=80
+    src=203.0.113.10 dst=203.0.113.5  sport=80 dport=60334 [ASSURED]
+`}
+/>
+
+`431998` is the number of seconds until this line expires, just under five days. The first pair is the way out as the client sent it. The second pair is the answer that the router expects. The second `dst` is the public address, and that is the translation.
+
+### Let the ports run out
+
+For this test, the router was allowed to use only four ports. A small program opened one connection after another:
+
+```text
+connection 1 open
+connection 2 open
+connection 3 open
+connection 4 open
+connection 5 timed out
+connection 6 timed out
+```
+
+<Terminal
+  command="conntrack -S | head -1"
+  output={`
+cpu=0  found=0 invalid=0 insert=0 insert_failed=3 drop=3 early_drop=0 error=0
+`}
+/>
+
+`insert_failed` is the trace that port exhaustion leaves. The program itself only knows about a timeout.
+
+### Which address do others see?
+
+<Terminal
+  command="ip -4 -br address; curl -s https://checkip.amazonaws.com"
+  output={`
+lan0   UP   192.168.1.20/24
+203.0.113.5
+`}
+/>
+
+The addresses here are examples, not a real run. On your machine, two different addresses mean that there is a NAT in between. Compare the second one with the address that your router shows on its status page. If those two differ as well, your provider uses CGNAT.
+
+## When it breaks
+
+<Rows
+  label="Common NAT failures"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['New connections to one API time out under load; others work', 'Port exhaustion', '`conntrack -S` and `insert_failed`; in a cloud, the metric for failed port allocation'],
+    ['The first query after a quiet time hangs or gets a reset', 'The idle entry expired', '`ss -tno` shows no keepalive timer on the connection'],
+    ['Everything is slow or drops at random on a Linux router', 'The table is full', '`sysctl net.netfilter.nf_conntrack_count net.netfilter.nf_conntrack_max`'],
+    ['A published server works from outside but not from inside', 'No hairpin', '`tcpdump` on the server: the request arrives, and the answer goes directly to the neighbour'],
+    ['Port forwarding does nothing', 'CGNAT, or the wrong inside address', 'Compare the address on the router with the one that a web service sees'],
+    ['A partner suddenly refuses your requests', 'You leave through another address, for example after a failover', '`curl -s https://checkip.amazonaws.com` from the affected machine'],
+    ['A cloud server without a public address cannot reach the internet', 'No NAT, or the route does not point to it', 'Look at the default route of the subnet'],
+    ['DNAT rule in place, but the port is still closed', 'The filter rule is missing. DNAT changes the address and does not allow anything', '`iptables -L FORWARD -n -v`, and see whether the counters rise'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="Two laptops behind the same router both use source port 51000 to reach the same server. How does the router keep the answers apart?">
+It gives at least one of them another port outside. Each line in the table has its own outside port, and the server answers to that port.
+</Check>
+
+<Check q="A cluster with one NAT address calls one API. At peak times, about one in twenty calls times out, and the log of the API shows nothing. What do you suspect, and what do you change first?">
+Port exhaustion. The packets never leave the NAT, so the API cannot log them. First make the programs reuse their connections. Then add public addresses to the NAT.
+</Check>
+
+<Check q="Why does a database connection through a cloud NAT fail after a break of ten minutes, although nobody closed it?">
+The NAT removed the entry after its idle limit, 350 seconds on AWS. Both ends still believe that the connection is open. A TCP keepalive every 60 seconds prevents it.
+</Check>
+
+<Check q="Someone says: we do not need a firewall for these servers, they are behind NAT. What do you answer?">
+NAT blocks only packets that fit no entry, and does so by accident. It does not limit what goes out, does not check what comes back, and does not apply to IPv6. One wrong DNAT rule, and the server is public.
+</Check>
+
+<Check q="Your web server logs an attack from 203.0.113.5. The provider says that 300 customers share this address. Which two more facts do they need?">
+The source port and the exact time. With both, they can find the line in their translation log.
+</Check>

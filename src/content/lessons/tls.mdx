@@ -1,0 +1,270 @@
+---
+description: How TLS 1.3 agrees on a key in one round trip, what SNI, ALPN, forward secrecy and mTLS mean, where to end TLS, and how to read the common errors.
+minutes: 20
+checked: 2026-12-23
+keywords: [tls, ssl, https, handshake, tls 1.3, tls 1.2, sni, alpn, forward secrecy, mtls, mutual tls, cipher suite, termination, passthrough, re-encryption, ech, 0-rtt, session resumption, openssl s_client]
+reading:
+  - title: 'RFC 9846: TLS 1.3'
+    url: https://www.rfc-editor.org/rfc/rfc9846
+    note: The current standard, from July 2026. It replaces RFC 8446.
+  - title: 'RFC 8996: Deprecating TLS 1.0 and TLS 1.1'
+    url: https://www.rfc-editor.org/rfc/rfc8996
+    note: Why the old versions must be off.
+  - title: 'RFC 9325: Recommendations for Secure Use of TLS'
+    url: https://www.rfc-editor.org/rfc/rfc9325
+    note: What to switch on and off, with reasons.
+  - title: 'RFC 6066: TLS Extensions'
+    url: https://www.rfc-editor.org/rfc/rfc6066
+    note: Where SNI is defined.
+  - title: 'RFC 9849: TLS Encrypted Client Hello'
+    url: https://www.rfc-editor.org/rfc/rfc9849
+    note: Hides the site name from the network.
+  - title: Mozilla SSL Configuration Generator
+    url: https://ssl-config.mozilla.org/
+    note: Ready settings for the usual web servers.
+  - title: 'Cloudflare: what happens in a TLS handshake?'
+    url: https://www.cloudflare.com/learning/ssl/what-happens-in-a-tls-handshake/
+    note: Another explanation for beginners.
+  - title: 'IBM: how a connection is established'
+    url: https://www.ibm.com/docs/en/cics-tg-multi/9.2.0?topic=ssl-how-connection-is-established
+    note: Describes the old RSA key transport. Useful to see how it used to work.
+---
+
+## In one minute
+
+HTTPS is HTTP inside TLS. TLS gives a connection three things: nobody on the path can read it, nobody can change it unnoticed, and you know which server you are talking to. Before any data flows, client and server hold a short conversation, the handshake. They agree on a version and a cipher, make a shared key, and the server proves its identity with a certificate. In TLS 1.3 this takes one round trip. What stays visible is who talks to whom, when, and how much.
+
+## Animation
+
+See where encryption begins. Then switch to TLS 1.2 and compare the round trips.
+
+<SceneFigure id="A12" />
+
+## How it works
+
+### A name that will not go away
+
+People still say "SSL certificate" and "SSL error". SSL is the predecessor of <Term id="tls">TLS</Term>, and every version of it is broken and forbidden. If a program calls a setting `ssl`, it nearly always means TLS.
+
+| Version | Year | Today |
+| --- | --- | --- |
+| SSL 2.0, 3.0 | 1995, 1996 | Forbidden |
+| TLS 1.0, 1.1 | 1999, 2006 | Retired in 2021. Switch them off |
+| TLS 1.2 | 2008 | Fine with good settings |
+| TLS 1.3 | 2018 | Use it. The current text is RFC 9846, from July 2026 |
+
+### The handshake in TLS 1.3
+
+1. **ClientHello.** The client says what it supports, which site it wants, and sends its half of a <Term id="key-exchange">key exchange</Term>.
+2. **ServerHello.** The server chooses, and sends its own half. Both sides can now work out the same key. From here on, everything is encrypted.
+3. **Certificate and CertificateVerify.** The server sends its certificate, and a signature over the conversation so far. The signature shows that it holds the private key.
+4. **Finished.** Both sides send a checksum over all messages. If someone had changed the list of ciphers on the way, this would show it.
+5. **Data.** The client may send its request together with its Finished.
+
+If the client guessed a key exchange that the server does not support, the server asks for another one. This costs one more round trip and is called a HelloRetryRequest.
+
+### What changed from TLS 1.2
+
+| | TLS 1.2 | TLS 1.3 |
+| --- | --- | --- |
+| Round trips before the request | 2 | 1 |
+| The certificate on the wire | Readable | Encrypted |
+| Key exchange | ECDHE, or the old RSA key transport | Always with fresh keys |
+| Ciphers to choose from | Dozens, some of them weak | Five, all modern |
+| Name of a cipher suite | `ECDHE-ECDSA-AES256-GCM-SHA384` | `TLS_AES_256_GCM_SHA384` |
+
+A TLS 1.3 <Term id="cipher-suite">cipher suite</Term> names only the encryption and the hash. Key exchange and signature are chosen separately.
+
+### Three fields worth knowing
+
+**<Term id="sni">SNI</Term>** (server name indication) is the name of the site, sent in the ClientHello. The server needs it to choose a certificate, because many sites share one address. It travels before encryption starts, so the network can read it. Firewalls use that. Encrypted Client Hello (<Term id="ech">ECH</Term>) hides it if browser, DNS and server all take part.
+
+**<Term id="alpn">ALPN</Term>** is the list of protocols that the client speaks, such as `h2` and `http/1.1`. The server picks one, so no extra round trip is needed to find out about HTTP/2.
+
+**Session tickets** let a client that comes back prove that it was here before, and skip the certificate. TLS 1.3 can even send data in the very first packet, called 0-RTT. That data can be recorded and sent again by an attacker, so accept it only for requests that change nothing.
+
+### Forward secrecy
+
+<Term id="forward-secrecy">Forward secrecy</Term> means that a stolen private key does not open old recordings. It works because the key exchange uses fresh keys for each connection and then deletes them. The certificate key only signs.
+
+It has a side effect. You cannot decrypt a capture with the server's private key, although many older guides say so. For debugging, let the client write its session keys to a file. Browsers and `curl` do this if you set the variable `SSLKEYLOGFILE`, and Wireshark can read that file.
+
+### Both sides show a certificate: mTLS
+
+Normally only the server proves its identity, and the user logs in inside the connection. With <Term id="mtls">mutual TLS</Term> the client has a certificate too. The server checks it in the handshake.
+
+It suits machines: services inside a cluster, partner APIs, devices. There is no password to leak, and nobody without a certificate gets to send even one request. The price is that every client needs a certificate and a way to renew it. Use a private CA for it, and remember that the certificate only says *who* the client is. Your service still has to decide *what* it may do.
+
+### Where does TLS end?
+
+If there is a load balancer or proxy in front of your servers, you have three options.
+
+| | Termination | Passthrough | Re-encryption |
+| --- | --- | --- | --- |
+| The proxy | Decrypts and speaks plain HTTP to the server | Cannot look inside, and passes bytes on | Decrypts, then opens a new TLS connection to the server |
+| Certificate and key are on | The proxy | The server | Both, each with its own |
+| The proxy can read paths, cache, check requests | Yes | No, only the SNI | Yes |
+| Traffic behind the proxy is | Readable | Encrypted | Encrypted |
+| Choose it if | The network behind it is yours alone and you accept the risk | The server must see the client's own TLS, for example for mTLS | You need both: control at the edge and encryption inside |
+
+Re-encryption is a sensible default. "It is only the internal network" is what most attackers count on once they are inside. The proxy should also check the certificate of the server. Many proxies do not unless you switch it on.
+
+## For software engineers
+
+**Reuse connections.** The handshake is the expensive part, not the encryption. On a line with a round trip of 100 ms, a new HTTPS connection needs 200 ms before the request leaves: one round trip for TCP and one for TLS.
+
+**Let the defaults work.** Modern libraries choose good versions and ciphers. Set the minimum to TLS 1.2 and leave the rest alone. A list of ciphers copied from an old article is worse than no list.
+
+**Send the name.** If you connect to an address but want a certain site, set the server name as well. In `curl` that is `--resolve`, which keeps the name in SNI, in the certificate check and in the `Host` header.
+
+**Tell the application that the user came over HTTPS.** Behind a proxy that ends TLS, your program sees plain HTTP. It needs `X-Forwarded-Proto`, and should believe it only from your own proxy. Otherwise you get redirect loops and cookies without `Secure`.
+
+## For security engineers
+
+<Rows
+  label="Attacks on TLS"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['Stripping: the attacker keeps the victim on plain HTTP and speaks HTTPS to the site', 'Users on `http://`; logins over port 80', 'HSTS, ideally with preload; redirect port 80; mark cookies `Secure`'],
+    ['Man in the middle with a false certificate', 'Certificate warnings; an unexpected issuer', 'Checks switched on in every client; HSTS removes the button to continue'],
+    ['Downgrade to an old version or cipher', 'Connections with TLS 1.0 or 1.1 in the logs', 'Allow only 1.2 and 1.3. TLS 1.3 also detects the attempt'],
+    ['Traffic recorded today and decrypted later', 'None. You will not see it', 'Forward secrecy; hybrid key exchange against future quantum computers'],
+    ['Malware that hides in TLS', 'Unusual destinations, rare SNI names, odd timing', 'Control of outgoing connections; DNS logs; inspection on the device'],
+  ]}
+/>
+
+**What the network still sees.** The addresses, the port, the time, the amount of data and usually the SNI. That is enough for a lot of detection, and also enough to tell which site somebody reads. If an SNI is missing or does not fit the address, look closer.
+
+**Inspecting TLS in the middle** means that a company proxy decrypts everything with its own root certificate. It gives you insight. It also creates one place where all secrets are readable, and it breaks applications that accept only certain certificates. If you do it, leave out banking and health sites, and make sure that the proxy checks certificates as strictly as a browser.
+
+**Log the version and the cipher** at the edge for a few weeks before you switch old versions off. Then you know who will be affected.
+
+## Try it
+
+The output comes from a private test network, run on 2026-12-23 and shortened. All commands work against your own site.
+
+### The short version of a handshake
+
+<Terminal
+  command="openssl s_client -connect www.example.com:443 -servername www.example.com -brief </dev/null"
+  output={`
+Protocol version: TLSv1.3
+Ciphersuite: TLS_AES_256_GCM_SHA384
+Peer certificate: CN=www.example.com
+Signature type: ecdsa_secp256r1_sha256
+Verification: OK
+Negotiated TLS1.3 group: X25519MLKEM768
+`}
+/>
+
+`Verification: OK` means that the chain leads to a trusted root. The last line is the key exchange, here one that also holds against quantum computers. Note that `openssl s_client` does not compare the name unless you add `-verify_hostname www.example.com`.
+
+### Measure one round trip against two
+
+<Terminal
+  command={`W='tcp %{time_connect}  tls %{time_appconnect}\\n'
+curl -so /dev/null --tls-max 1.2 -w "TLS 1.2: $W" https://www.example.com/
+curl -so /dev/null --tlsv1.3 -w "TLS 1.3: $W" https://www.example.com/`}
+  output={`
+TLS 1.2: tcp 0.050568  tls 0.157246
+TLS 1.3: tcp 0.051005  tls 0.108333
+`}
+/>
+
+The round trip in this test was 50 ms. TCP took one. TLS 1.2 then took two more, and TLS 1.3 only one.
+
+### No version in common
+
+<Terminal
+  command="curl --tls-max 1.2 https://www.example.com:8441/"
+  output={`
+curl: (35) TLS connect error: error:0A00042E:SSL routines::tlsv1 alert protocol version
+`}
+/>
+
+This server allows only TLS 1.3. The word `alert` tells you that the message came from the other side. The confusing `tlsv1` is only part of the name of the error.
+
+### Ask without the name
+
+<Terminal
+  command={`openssl s_client -connect www.example.com:443 -noservername </dev/null 2>/dev/null | openssl x509 -noout -subject
+openssl s_client -connect www.example.com:443 -servername www.example.com </dev/null 2>/dev/null | openssl x509 -noout -subject`}
+  output={`
+subject=CN=shop.example.com
+subject=CN=www.example.com
+`}
+/>
+
+The same address and port, but two certificates. Without SNI you get the default one.
+
+### Plain HTTP on the TLS port, and the other way round
+
+<Terminal
+  command="curl http://www.example.com:443/"
+  output={`
+<head><title>400 The plain HTTP request was sent to HTTPS port</title></head>
+`}
+/>
+
+<Terminal
+  command="curl https://www.example.com:80/"
+  output={`
+curl: (35) TLS connect error: error:0A00010B:SSL routines::wrong version number
+`}
+/>
+
+`wrong version number` rarely has anything to do with versions. It means that the answer was not TLS at all. Think of a wrong port, or a proxy that speaks plain HTTP.
+
+### A server that asks for your certificate
+
+<Terminal
+  command={`curl -s https://www.example.com:8444/
+curl -s --cert billing-chain.crt --key billing.key https://www.example.com:8444/`}
+  output={`
+<title>400 No required SSL certificate was sent</title>
+hello CN=billing
+`}
+/>
+
+nginx answers with a readable page if the client certificate is missing. Many other servers just end the handshake with an alert.
+
+## When it breaks
+
+<Rows
+  label="Common TLS failures"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['`alert protocol version`', 'No common version; often an old client', '`openssl s_client -connect www.example.com:443 -tls1_2`, then `-tls1_3`'],
+    ['`alert handshake failure`', 'No common cipher or key exchange, or a client certificate is missing', '`openssl s_client` shows whether the server asks for a client certificate'],
+    ['`wrong version number`', 'The other side does not speak TLS on this port', '`curl -v http://www.example.com:443/`'],
+    ['`unrecognized name`, or the certificate of another site', 'SNI is missing or wrong', 'Compare `-servername` with `-noservername`'],
+    ['`unable to get local issuer certificate`', 'The intermediate is missing', 'See lesson 10: count the entries under “Certificate chain”'],
+    ['The handshake hangs after the ClientHello', 'Large packets get lost (MTU), or a middlebox does not like the larger hello of new key exchanges', '`openssl s_client -groups X25519` works while the default does not'],
+    ['502 from the proxy, although the application is running', 'The proxy speaks HTTP to a TLS port, or does not accept the certificate of the application', 'The error log of the proxy; `openssl s_client` from the proxy to the application'],
+    ['It works over HTTP/1.1 but not over HTTP/2', 'ALPN is not configured on the proxy', '`curl -v` shows `ALPN: server accepted`'],
+  ]}
+/>
+
+**Read the error in this order.** Did TCP connect? If not, it is not a TLS problem. Did an `alert` arrive? Then the other side refused you, and its log knows why. Is the message about the certificate? Then your own side refused, and the handshake itself was fine.
+
+## Check yourself
+
+<Check q="At what point in a TLS 1.3 handshake does encryption begin?">
+Right after the ServerHello. Both sides then have both public halves of the key exchange and can work out the key. The certificate already travels encrypted.
+</Check>
+
+<Check q="Somebody steals your server's private key and has last month's traffic on disk. Can they read it?">
+Not if the connections used TLS 1.3, or TLS 1.2 with ECDHE. The key that encrypted the traffic came from fresh keys that were deleted. They could pose as your server from now on, though, so replace the certificate and revoke the old one.
+</Check>
+
+<Check q="A monitoring check connects to the IP address of your server and reports a certificate for the wrong site. Users see no problem. Why?">
+The check sends no server name, so the server uses its default certificate. Browsers send the name. Set the server name in the check.
+</Check>
+
+<Check q="You need the load balancer to route by path, and the traffic inside your network must be encrypted. Which set-up do you choose?">
+Re-encryption. The load balancer ends TLS, reads the path, and opens a new TLS connection to the server. It should check the certificate of the server too.
+</Check>
+
+<Check q="What can someone on the same Wi-Fi learn about your HTTPS connection?">
+Which address you talk to, when, how much data flows, and usually the name of the site from the SNI. They cannot see the path, the headers, the cookies or the content.
+</Check>
