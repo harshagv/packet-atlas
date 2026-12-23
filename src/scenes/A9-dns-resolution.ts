@@ -1,4 +1,5 @@
 import type { Headers, PacketState, Patch, Scene, SceneState, Step, TableRow } from '../engine/types';
+import { both } from './shared';
 
 /*
   A9: how is a name resolved?
@@ -365,8 +366,6 @@ const nxdomain: Step[] = [
     focus: { actors: ['resolver', 'auth'], packet: 'again' },
   },
 ];
-
-const both = <T>(wide: T, narrow: T): { wide: T; narrow: T } => ({ wide, narrow });
 
 export const A9: Scene = {
   id: 'A9',

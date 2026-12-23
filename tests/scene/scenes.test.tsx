@@ -21,7 +21,8 @@ describe.each(Object.entries(SCENES))('scene %s', (key, scene) => {
 
   it('renders the player', () => {
     const html = renderToString(h(Player, { scene }));
-    expect(html).toContain('Break it');
+    // Only A4 has nothing to break. The brief says so.
+    expect(html.includes('Break it')).toBe(key !== 'A4');
     expect(html).not.toMatch(/NaN|undefined|\[object/);
     // The content security policy blocks inline styles.
     expect(html).not.toMatch(/\sstyle=/);
