@@ -1,0 +1,51 @@
+{
+  "name": "packet-atlas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Networking explained one packet at a time, for software and security engineers.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "npm run check:types && npm run check:lint && npm run test:unit && npm run build && npm run check:links",
+    "check:types": "astro check --minimumFailingSeverity warning",
+    "check:lint": "eslint .",
+    "check:links": "node scripts/check-links.mjs dist",
+    "check:shell": "node scripts/check-shell.mjs",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test",
+    "test:lighthouse": "lhci autorun"
+  },
+  "dependencies": {
+    "@astrojs/mdx": "^8.2.1",
+    "@astrojs/preact": "^6.1.7",
+    "@astrojs/sitemap": "^3.7.8",
+    "@fontsource-variable/encode-sans": "^5.3.1",
+    "@fontsource-variable/sometype-mono": "^5.3.1",
+    "astro": "^7.5.3",
+    "github-slugger": "^2.0.0",
+    "minisearch": "^7.3.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@lhci/cli": "^0.18.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-plugin-astro": "^3.2.3",
+    "globals": "^17.15.1",
+    "node-html-parser": "^9.0.22",
+    "preact-render-to-string": "^6.8.4",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}
