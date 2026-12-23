@@ -1,0 +1,201 @@
+---
+description: OSI and TCP/IP models without the exam talk. What each layer adds, which device reads which layer, and an order for debugging a broken connection.
+minutes: 13
+checked: 2026-12-23
+keywords: [osi model, tcp/ip model, encapsulation, header, payload, layer 7, layer 4, layer 3, troubleshooting, mss, overhead]
+reading:
+  - title: 'RFC 1122: Requirements for Internet Hosts, Communication Layers'
+    url: https://www.rfc-editor.org/rfc/rfc1122
+    note: The four layers of the internet, in the words of the people who built it.
+  - title: 'RFC 1812: Requirements for IP Version 4 Routers'
+    url: https://www.rfc-editor.org/rfc/rfc1812
+    note: What a router may change in a packet, and what it must leave alone.
+  - title: 'RFC 3439: Some Internet Architectural Guidelines and Philosophy'
+    url: https://www.rfc-editor.org/rfc/rfc3439
+    note: Section 3 argues that layers can also do harm.
+  - title: how-web-works
+    url: https://github.com/vasanthk/how-web-works
+    note: A long community walk through a page load. Out of date on RSA key exchange and HSTS.
+---
+
+## In one minute
+
+A network has too many jobs for one program, so the jobs are split into layers. Each layer talks to the same layer on the other machine and uses the layer below to get there. On the way out, every layer puts its own <Term id="header">header</Term> in front of the data. On the way in, each layer removes its header and passes the rest up. Devices along the way read only as far as they need. If you know which layer does which job, you also know where to look when something breaks.
+
+## Animation
+
+This is the same packet as in lesson 1. This time, do not follow the story. Watch the bands. Each header stays in its own band, and each device is drawn only as tall as the highest layer it reads.
+
+<SceneFigure id="A1" />
+
+## How it works
+
+### Two models, one network
+
+The OSI model has seven layers. It was written as a plan for protocols that mostly never came into use. The TCP/IP model has four. It describes what the internet does. People speak in OSI numbers and run TCP/IP.
+
+| OSI | Name | TCP/IP | What it does | Examples |
+| --- | --- | --- | --- | --- |
+| 7 | Application | Application | Meaning: what is asked and answered | HTTP, DNS, SSH |
+| 6 | Presentation | Application | Encoding and encryption | TLS is often put here |
+| 5 | Session | Application | Keeping a conversation together | Mostly done by the application |
+| 4 | Transport | Transport | From program to program | TCP, UDP |
+| 3 | Network | Internet | From network to network | IP, ICMP |
+| 2 | Data link | Link | From one device to the next on one link | Ethernet, Wi-Fi |
+| 1 | Physical | Link | Signals | Copper, fibre, radio |
+
+Do not lose sleep over layers 5 and 6. Real protocols do not fit them. TLS runs on top of TCP and below HTTP, so this site shows it as a band of its own. ARP sits between 2 and 3. The numbers are a shared vocabulary, not a law.
+
+### Wrapping and unwrapping
+
+Putting a header in front of data from the layer above is called <Term id="encapsulation">encapsulation</Term>. Each layer treats everything it gets from above as plain cargo. IP does not know or care that there is TCP inside.
+
+| Layer | What it adds | Key facts in it | Name of the result |
+| --- | --- | --- | --- |
+| HTTP | Its own text or frames | Method, path, headers | Message |
+| TLS | 5 bytes in front, a checksum behind | Length, version | Record |
+| TCP | At least 20 bytes | Ports, sequence numbers, flags | <Term id="segment">Segment</Term> |
+| IPv4 | At least 20 bytes | Source and destination address, TTL | <Term id="packet">Packet</Term> |
+| Ethernet | 14 bytes in front, 4 behind | MAC addresses, type | <Term id="frame">Frame</Term> |
+
+An everyday picture: a letter in an envelope, in a courier bag, in a van. The van driver reads the label on the bag. Only the recipient opens the letter. A security picture: every layer has its own lock and its own label, and a lock on the letter does not hide the label on the van.
+
+### Who reads how far
+
+| Device | Reads up to | Changes |
+| --- | --- | --- |
+| Hub, cable, repeater | Layer 1 | Nothing. It repeats the signal |
+| <Term id="switch">Switch</Term> | Layer 2 | Nothing. It may add or remove a VLAN tag |
+| <Term id="router">Router</Term> | Layer 3 | MAC addresses and TTL |
+| NAT device, stateful firewall | Layer 4 | NAT changes addresses and ports |
+| Layer 4 load balancer | Layer 4 | Where the connection goes |
+| Layer 7 proxy, WAF, CDN | Layer 7 | Anything. It ends one connection and starts another |
+
+One rule covers most of this table: **a device can act only on what it can read**. A router cannot block a URL. A switch cannot route. And nobody in the middle can read layer 7 when TLS is in the way, unless they hold the keys.
+
+### What the wrapping costs
+
+An Ethernet link carries packets of up to 1500 bytes, the <Term id="mtu">MTU</Term>. Take away 20 bytes for IPv4 and 20 for TCP and 1460 bytes are left for data. That number is the <Term id="mss">MSS</Term>, and you will see it in every packet capture. Each extra wrapper, such as a VPN or an overlay network, takes its bytes from the same 1500. That is why tunnels cause size problems.
+
+## For software engineers
+
+**Read error messages as layer reports.** `No route to host` comes from layers 2 and 3. `Connection refused` comes from layer 4. `certificate has expired` comes from TLS. `502` comes from layer 7. Each one tells you that everything below it worked.
+
+**Pick the layer when you pick a tool.** A layer 4 load balancer cannot route by path or retry a failed request, because it never sees a request. A layer 7 proxy can, but it has to decrypt, read and forward each one, and it sets its own timeouts.
+
+**Small messages waste bandwidth.** One byte of data in TCP over IPv4 and Ethernet travels in a frame of at least 64 bytes. Batch where you can.
+
+**The layers leak.** A clean API hides the network until a packet is lost, a tunnel lowers the MTU, or an idle connection is cut by a device you did not know about. Keep the layers in mind when a "random" failure depends on size, on time or on location.
+
+## For security engineers
+
+Attackers choose the layer that nobody watches. Ask of each control which layer it reads, and then what passes underneath or above it.
+
+<Rows
+  label="Attacks and controls by layer"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['Layer 2: ARP spoofing, false DHCP servers', 'One MAC address claims several IP addresses; address offers from an unknown server', 'Dynamic ARP inspection and DHCP snooping on switches; 802.1X to control who may plug in'],
+    ['Layer 3: forged source addresses, route hijacks', 'Packets that arrive on an interface where their source cannot live; routes that change without a ticket', 'Source address filtering at the edge; signed route origins (RPKI)'],
+    ['Layer 4: SYN flood, port scans', 'Many half-open connections; one source that touches many ports', 'SYN cookies; a firewall that denies by default; rate limits'],
+    ['TLS: downgrade, false certificates', 'Handshakes with old versions; new certificates in public logs that you did not order', 'TLS 1.2 as a minimum, HSTS, CAA records, alerts on Certificate Transparency logs'],
+    ['Layer 7: injection, stolen sessions, abuse of a valid API', 'Odd parameters and unusual request rates, visible only in application or proxy logs', 'Input checks and authorisation in the application; a WAF as an extra layer, not the only one'],
+  ]}
+/>
+
+**Encryption changes what your tools can see.** A firewall that filters by URL needs the plain request. With TLS it sees addresses, ports, sizes, times and usually the server name. Decide where traffic is decrypted, and protect that place well, because everything is readable there.
+
+**Defence in depth means different layers.** Two firewalls that both check ports are one control, twice. A port filter, a patched application and good logs are three.
+
+## Try it
+
+### See three layers in one line
+
+Capture one ping with link-layer headers. `-e` shows layer 2, `-n` skips name lookups and `-c 1` stops after one packet.
+
+<Terminal
+  command="sudo tcpdump -eni eth0 -c 1 icmp"
+  os="Linux. Use the name of your own network interface in place of eth0; on macOS it is usually en0. Run ping in a second window."
+  output={`
+00:00:5e:00:53:0a > 00:00:5e:00:53:01, ethertype IPv4 (0x0800), length 98: 192.168.1.20 > 192.168.1.1: ICMP echo request, id 44, seq 1, length 64
+`}
+/>
+
+Read it from left to right and you go up the stack. First two MAC addresses, then the type of the cargo (IPv4), then two IP addresses, then ICMP. The numbers fit as well: 14 bytes of Ethernet, 20 of IPv4, 8 of ICMP and 56 of test data make 98. The output is from a private test network, run on 2026-12-23.
+
+### Climb the ladder
+
+When a connection fails, start at the bottom and stop at the first step that fails. These commands are for Linux.
+
+<Terminal command="ip link show" />
+
+**Layer 1 and 2: is the link up?** Look for `state UP`. `NO-CARRIER` means that there is no cable, no signal or no power at the other end.
+
+<Terminal
+  command="ip neigh"
+  output={`
+192.168.1.99 dev eth0 INCOMPLETE
+192.168.1.1 dev eth0 lladdr 00:00:5e:00:53:01 REACHABLE
+`}
+/>
+
+**Layer 2: does the gateway answer ARP?** `REACHABLE` or `STALE` with a MAC address is good. `INCOMPLETE` or `FAILED` means that nobody answered.
+
+<Terminal
+  command="ip route get 203.0.113.10"
+  output={`
+203.0.113.10 via 192.168.1.1 dev eth0 src 192.168.1.20 uid 0
+    cache
+`}
+/>
+
+**Layer 3: is there a route?** `Network unreachable` means there is none. Often the default gateway is missing.
+
+<Terminal
+  command="nc -vz -w3 203.0.113.10 443"
+  output={`
+Connection to 203.0.113.10 443 port [tcp/https] succeeded!
+`}
+/>
+
+**Layer 4: does the port answer?** This is the most useful test of all, because it proves layers 1 to 4 in one go.
+
+<Terminal command="curl -v https://www.example.com -o /dev/null" />
+
+**TLS and layer 7: does the application answer?** The [first lesson](/lessons/web-request/) explains each line.
+
+## When it breaks
+
+<Rows
+  label="Symptoms by layer"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['No network at all', 'Layer 1: cable, radio, switched-off port', '`ip link show` says `NO-CARRIER` or `state DOWN`'],
+    ['Nothing on the local network answers', 'Layer 2: wrong VLAN, or a problem on the switch', '`ip neigh` shows the gateway as `FAILED` or `INCOMPLETE`'],
+    ['Local machines answer, the internet does not', 'Layer 3: missing or wrong default route', '`ip route` has no `default` line'],
+    ['Ping works, the application does not', 'Layer 4: port closed or filtered', '`nc -vz -w3 host port`: refused means closed, a timeout means filtered'],
+    ['The port is open, the browser complains', 'TLS: certificate or version', '`openssl s_client -connect www.example.com:443 -servername www.example.com`'],
+    ['The page loads with an error', 'Layer 7: proxy or application', 'The status code, then the logs of the machine that sent it'],
+    ['Small requests work, large ones hang', 'A tunnel with a smaller MTU, and blocked ICMP', '`ping -M do -s 1472 host` fails while a smaller size works'],
+  ]}
+/>
+
+**You do not have to start at the bottom every time.** If you have a good test in the middle, use it. `nc` to the port splits the problem in half: if it works, look up, and if it fails, look down.
+
+## Check yourself
+
+<Check q="A packet goes from a laptop through one switch and one router to a server. How many times are its Ethernet header and its IP header replaced?">
+The Ethernet header is replaced once, by the router. The switch passes the frame on as it is. The IP header is never replaced. The router only lowers the TTL in it, unless the router also does NAT.
+</Check>
+
+<Check q="Can a layer 4 load balancer send /api to one group of servers and /images to another?">
+No. The path is in the HTTP request, at layer 7. A layer 4 balancer sees only addresses and ports. With TLS it could not read the path even if it looked.
+</Check>
+
+<Check q="curl reports 'connection refused'. Which layers do you now know to be working?">
+Layers 1, 2 and 3. A packet reached a machine at that address and an answer came back. The fault is at layer 4: nothing listens on that port, or a firewall is set to reject.
+</Check>
+
+<Check q="Why does a VPN connection have a smaller MTU than the network it runs over?">
+The VPN wraps every packet in extra headers. The outer packet still has to fit in 1500 bytes, so less room is left for the inner one.
+</Check>

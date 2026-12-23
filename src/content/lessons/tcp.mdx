@@ -1,0 +1,286 @@
+---
+description: Ports, sockets and the life of a TCP connection. Handshake, teardown, TIME_WAIT, flow and congestion control, SYN floods, and what refused, reset and timeout tell you.
+minutes: 21
+checked: 2026-12-23
+keywords: [tcp, port, socket, 5-tuple, ephemeral port, handshake, syn, time_wait, close_wait, sequence number, retransmission, flow control, congestion control, cwnd, bandwidth-delay product, nagle, delayed ack, keepalive, syn flood, syn cookies, connection refused, connection reset, timeout]
+reading:
+  - title: 'RFC 9293: Transmission Control Protocol (TCP)'
+    url: https://www.rfc-editor.org/rfc/rfc9293
+    note: The current standard, from 2022. It replaces RFC 793.
+  - title: 'RFC 5681: TCP Congestion Control'
+    url: https://www.rfc-editor.org/rfc/rfc5681
+    note: Slow start, congestion avoidance, fast retransmit and fast recovery.
+  - title: 'RFC 9438: CUBIC for Fast and Long-Distance Networks'
+    url: https://www.rfc-editor.org/rfc/rfc9438
+    note: The algorithm that most systems use today.
+  - title: 'RFC 6928: Increasing TCP’s Initial Window'
+    url: https://www.rfc-editor.org/rfc/rfc6928
+    note: Why connections start with ten segments.
+  - title: 'RFC 4987: TCP SYN Flooding Attacks and Common Mitigations'
+    url: https://www.rfc-editor.org/rfc/rfc4987
+    note: The attack and each defence, with their costs.
+  - title: 'RFC 6335: Service Name and Port Number Procedures'
+    url: https://www.rfc-editor.org/rfc/rfc6335
+    note: How port numbers are divided up.
+  - title: IP Sysctl
+    url: https://docs.kernel.org/networking/ip-sysctl.html
+    note: Every Linux setting named in this lesson.
+  - title: 'ss(8)'
+    url: https://man7.org/linux/man-pages/man8/ss.8.html
+    note: The tool for looking at sockets on Linux.
+---
+
+## In one minute
+
+IP brings a packet to a machine. TCP brings bytes to a program on that machine, complete and in order. A port number says which program. Before any data flows, three messages open the connection. Every byte has a number, so the receiver can say what it has and the sender can repeat what is missing. TCP also watches its speed, so that it overruns neither the receiver nor the network. When a connection fails, the way it fails tells you a lot: refused, reset and timed out are three different clues.
+
+## Animation
+
+Follow one connection from the first SYN to the last wait. Then open the second view and fill the server's waiting list.
+
+<SceneFigure id="A6" />
+
+## How it works
+
+### Ports and sockets
+
+A <Term id="port">port</Term> is a number from 0 to 65535. The server uses a fixed one, so that clients can find it. The client uses a temporary one that its operating system picks.
+
+| Range | Name | Used for |
+| --- | --- | --- |
+| 0–1023 | System ports | Well-known services: 22, 53, 80, 443. On most Unix systems a program needs extra rights to listen here |
+| 1024–49151 | User ports | Registered services: 3306, 5432, 6379 |
+| 49152–65535 | Dynamic ports | <Term id="ephemeral-port">Temporary client ports</Term>, according to the standard. Linux uses 32768 to 60999 |
+
+A <Term id="socket">socket</Term> is what a program holds in its hand: its end of a connection. The network tells connections apart by five values together, the <Term id="five-tuple">5-tuple</Term>: protocol, source address, source port, destination address and destination port. That is how one server port serves thousands of clients. All of them talk to `203.0.113.10:443`, but no two have the same address and port on their side.
+
+### Opening
+
+| Message | Says | State after it |
+| --- | --- | --- |
+| SYN | "My numbers start at 1000. These are my options" | Client: SYN-SENT |
+| SYN-ACK | "I have your 1000. Mine start at 5000. These are my options" | Server: SYN-RECEIVED |
+| ACK | "I have your 5000" | Both: ESTABLISHED |
+
+The options, such as the largest segment size (<Term id="mss">MSS</Term>) and window scaling, travel in the first two messages. The starting numbers are chosen so that outsiders cannot guess them.
+
+### Sequence numbers and repeats
+
+TCP numbers bytes, not packets. An ACK of 1101 means "I have everything before 1101". Two signs tell the sender that something was lost:
+
+- **Later data is confirmed, but there is a gap.** The receiver keeps repeating the last good number. After three repeats the sender resends the missing piece at once. This takes about one round trip.
+- **Nothing comes back at all.** A timer runs out. It adapts to the measured round trip and doubles after each failure. This is slow, and users notice it.
+
+### Closing
+
+Each side closes its own direction with FIN, and the other side confirms. Two states deserve to be known by name.
+
+| State | Who is in it | Meaning | A large number means |
+| --- | --- | --- | --- |
+| <Term id="time-wait">TIME-WAIT</Term> | The side that closed first | All done, waiting for late packets. 60 seconds on Linux | Many short connections. Mostly harmless |
+| <Term id="close-wait">CLOSE-WAIT</Term> | The side that was told "I am done" | Waiting for its own program to close | A bug: the program forgets to close |
+
+TIME-WAIT belongs to the kernel and goes away by itself. CLOSE-WAIT belongs to your program and does not.
+
+RST is the emergency exit. It ends the connection at once, in both directions, and unread data is lost.
+
+### Refused, reset, timed out
+
+| Error | What happened on the wire | Where to look |
+| --- | --- | --- |
+| Connection refused | An RST came back in answer to the SYN | Nothing listens there, or a firewall rejects. The network is fine |
+| Connection timed out | Nothing came back | Firewall that drops, wrong route, wrong address, or the machine is off |
+| Connection reset by peer | It was open, then an RST arrived | The program crashed or gave up, or a device in the middle cut it |
+| No route to host | A router or the local machine reported an error | Routing, ARP, or a firewall that rejects with ICMP |
+
+### Two brakes: receiver and network
+
+<SceneFigure id="A7" />
+
+People confuse these two all the time. They answer different questions.
+
+| | Flow control | Congestion control |
+| --- | --- | --- |
+| Protects | The receiver | The network |
+| Limit | <Term id="rwnd">Receive window</Term>, `rwnd` | <Term id="cwnd">Congestion window</Term>, `cwnd` |
+| Who sets it | The receiver, in every packet | The sender, by watching loss and delay |
+| Typical sign | A full receive queue | Repeated packets |
+
+The sender may have as much data on the way as the smaller of the two windows allows.
+
+### How large a window do you need?
+
+Multiply bandwidth by round trip time. The result is the <Term id="bdp">bandwidth-delay product</Term>, the amount of data that fits "into the cable".
+
+- 100 Mbit/s and 10 ms: 100,000,000 × 0.010 ÷ 8 = 125,000 bytes.
+- 100 Mbit/s and 80 ms: 1,000,000 bytes.
+
+If the window is smaller than this, the sender stops and waits although the line is free. The old limit without window scaling was 65,535 bytes. At 80 ms that allows about 6.5 Mbit/s, on any line. If a copy to another continent is slow and the line is almost idle, look at the window first.
+
+### Small writes: Nagle and delayed ACK
+
+Two features try to save packets. <Term id="nagle">Nagle's algorithm</Term> holds back a small piece of data while an earlier one is unconfirmed. Delayed ACK holds back a confirmation in the hope of sending it along with data. Each is sensible. Together they can wait for each other, often for about 40 milliseconds on Linux. The typical pattern is a request that is written in two small pieces. Write it in one go, or turn Nagle off with `TCP_NODELAY`. Many network libraries already do.
+
+### Keepalive
+
+A silent TCP connection sends nothing. If the other machine loses power, you will not find out until you try to send. And a firewall or NAT device in between may forget a silent connection after a few minutes. <Term id="keepalive">Keepalive</Term> sends a small probe now and then. The default is to begin after two hours, which is far too late for most firewalls. Set a shorter time in the application or connection pool.
+
+## For software engineers
+
+**Reuse connections.** A new HTTPS connection costs two round trips before the first byte of the request, and starts with a small window. A pool of open connections avoids both.
+
+**Do the sum on outgoing connections.** Linux has 28,232 temporary ports by default. Each one stays in TIME-WAIT for 60 seconds. If you open a new connection to the same address and port for each request, you run out at about 470 per second. The error is `Cannot assign requested address`. The answer is a connection pool, not a kernel setting.
+
+**Set the idle time of a pool below the idle time of what is in front of it.** If a database, load balancer or firewall closes after 5 minutes and your pool keeps connections for 10, the first query after a quiet period fails.
+
+**Three timeouts, not one.** Set a short one for connecting, a longer one for the answer, and a limit for the whole operation. Many libraries wait without limit by default.
+
+**A successful `send` proves little.** It means that your kernel took the data. Only an answer from the other program proves that it arrived and was handled.
+
+**Close what you open.** Close it on the error path too. That is where most CLOSE-WAIT bugs live.
+
+## For security engineers
+
+<Rows
+  label="Attacks on TCP"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['SYN flood: half-open connections fill the waiting list', 'Many sockets in SYN-RECV; addresses that never finish; `TcpExtSyncookiesSent` rises', 'SYN cookies (on by default in Linux); a longer list; a DDoS service upstream if the line itself is full'],
+    ['Slow clients: many real connections that send almost nothing and hold a worker each', 'Many ESTABLISHED connections with hardly any data', 'Time limits for headers and body; a limit per address; a proxy in front that waits for the whole request'],
+    ['Port scan', 'One source, many ports, many RSTs', 'Deny by default; close what you do not need; an alert on denied connections'],
+    ['Forged reset or injected data', 'RST packets with a TTL that does not fit the rest', 'Random start numbers and strict checks (RFC 5961), built into current systems; TLS against injection. A VPN also hides the ports'],
+    ['A reverse connection: malware connects out, because inbound is blocked', 'Long connections from a server to an address that is new to you', 'Filter outgoing traffic; servers should reach only what they need'],
+  ]}
+/>
+
+**DROP or REJECT?** A dropped packet causes a timeout and a rejected one an immediate error. Dropping slows down a scanner a little and your own colleagues a lot. A common choice is to reject inside the network and to drop at the internet edge.
+
+A <Term id="syn-flood">SYN flood</Term> is the classic attack, and the second view of the first animation shows it.
+
+**<Term id="syn-cookies">SYN cookies</Term> are a safety net, not armour.** They save the waiting list. They do not save bandwidth, and they do not help against connections that finish the handshake. Under cookies, some TCP options may be lost, so new connections can be slower.
+
+**A source address in a finished handshake is much harder to forge.** The client had to receive the SYN-ACK in order to answer it. A single SYN or a UDP packet proves nothing about its sender.
+
+## Try it
+
+The output comes from a private test network, run on 2026-12-23. The commands are for Linux.
+
+### Tell open, closed and filtered apart
+
+<Terminal
+  command="nc -vz -w3 203.0.113.10 443"
+  output={`
+Connection to 203.0.113.10 443 port [tcp/https] succeeded!
+`}
+/>
+
+<Terminal
+  command="nc -vz -w3 203.0.113.10 80"
+  output={`
+nc: connect to 203.0.113.10 port 80 (tcp) failed: Connection refused
+`}
+/>
+
+<Terminal
+  command="nc -vz -w3 203.0.113.10 8443"
+  output={`
+nc: connect to 203.0.113.10 port 8443 (tcp) timed out: Operation in progress
+`}
+/>
+
+`-z` only tests the port. `-w3` gives up after three seconds. The second command failed at once, the third needed the full three seconds. That difference is the diagnosis. The addresses are examples, so use a machine of your own.
+
+### Read a whole connection
+
+<Terminal
+  command="sudo tcpdump -ni eth0 tcp port 443"
+  output={`
+IP 192.168.1.20.44810 > 203.0.113.10.443: Flags [S], seq 2217609805, win 64240, options [mss 1460,…], length 0
+IP 203.0.113.10.443 > 192.168.1.20.44810: Flags [S.], seq 453120511, ack 2217609806, win 65160, options [mss 1460,…], length 0
+IP 192.168.1.20.44810 > 203.0.113.10.443: Flags [.], ack 1, win 63, length 0
+IP 192.168.1.20.44810 > 203.0.113.10.443: Flags [P.], seq 1:7, ack 1, win 63, length 6
+IP 203.0.113.10.443 > 192.168.1.20.44810: Flags [.], ack 7, win 64, length 0
+IP 192.168.1.20.44810 > 203.0.113.10.443: Flags [F.], seq 7, ack 1, win 63, length 0
+IP 203.0.113.10.443 > 192.168.1.20.44810: Flags [F.], seq 1, ack 8, win 64, length 0
+IP 192.168.1.20.44810 > 203.0.113.10.443: Flags [.], ack 2, win 63, length 0
+`}
+/>
+
+`S` is SYN, `.` is ACK, `P` means "pass it on now", `F` is FIN and `R` would be RST. After the first two lines, tcpdump counts from 1 to make reading easier. The server closed at once here, so its ACK and its FIN share one packet. That is why you see three closing messages and not four. The options are shortened.
+
+### Which states do I have?
+
+<Terminal
+  command="ss -tan"
+  output={`
+State     Recv-Q Send-Q Local Address:Port  Peer Address:Port
+TIME-WAIT 0      0       192.168.1.20:55686 203.0.113.10:443
+TIME-WAIT 0      0       192.168.1.20:55692 203.0.113.10:443
+`}
+/>
+
+### Find the program that forgets to close
+
+<Terminal
+  command="sudo ss -tanp state close-wait"
+  output={`
+Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+3      0       203.0.113.10:8080 192.168.1.20:49974 users:(("python3",pid=80,fd=4))
+3      0       203.0.113.10:8080 192.168.1.20:49982 users:(("python3",pid=80,fd=5))
+3      0       203.0.113.10:8080 192.168.1.20:49988 users:(("python3",pid=80,fd=6))
+`}
+/>
+
+The last column names the program. `Recv-Q 3` says that three bytes, counting the end mark, are waiting for a program that never reads them.
+
+### Look inside a live connection
+
+<Terminal
+  command="ss -tin dst 203.0.113.10"
+  output={`
+ESTAB  0  4163576  192.168.1.20:54124  203.0.113.10:5201
+	 cubic rto:223 rtt:22.363/1.015 mss:1448 cwnd:1421 ssthresh:36 …
+`}
+/>
+
+This was a speed test over a path with 20 ms of added delay. `cubic` is the congestion control in use. `rtt` is the measured round trip and its variation in milliseconds. `cwnd` is the congestion window in segments. If packets are lost, a `retrans` field appears too. The line is shortened.
+
+## When it breaks
+
+<Rows
+  label="Common TCP failures"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['Refused in one environment, timeout in another', 'In the first, nothing listens. In the second, a firewall drops', '`nc -vz -w3 host port` in both; `ss -ltn` on the server'],
+    ['`Cannot assign requested address` on a busy client', 'No temporary ports left; thousands in TIME-WAIT', '`ss -Htan state time-wait | wc -l`'],
+    ['The number of open files rises until the service stops', 'The program does not close connections', '`ss -tanp state close-wait` names the process'],
+    ['The first query after a quiet period fails, the next one works', 'A device in between forgot the idle connection', 'Capture during the failure: data goes out, and an RST or nothing comes back'],
+    ['Transfers to a far region are slow, the line is idle', 'Window too small for the round trip', '`ss -tin`: compare `cwnd` × `mss` ÷ `rtt` with the line speed'],
+    ['Each small request takes 40 ms longer than it should', 'Nagle and delayed ACK wait for each other', 'A capture shows a pause of about 40 ms before the second small packet'],
+    ['New clients time out during a traffic peak, existing ones are fine', 'The waiting list or the accept queue is full', '`nstat -az TcpExtListenOverflows TcpExtSyncookiesSent` rises'],
+  ]}
+/>
+
+**How long does a timeout take?** The standard says that the first repeat comes after one second and that the wait then doubles. Current Linux versions differ a little. In our test the repeats came after 1, 2, 3, 4, 5, 7 and 11 seconds. If nobody stops it, Linux gives up after a bit more than two minutes.
+
+## Check yourself
+
+<Check q="Your service opens a new connection to a payment API for every order. At peak times some fail with 'Cannot assign requested address'. What is the cause and what is the fix?">
+Each closed connection keeps its temporary port for 60 seconds in TIME-WAIT. With one destination address and port, about 28,000 are available. Keep connections open and reuse them.
+</Check>
+
+<Check q="A server has 4,000 connections in CLOSE-WAIT. Will a kernel setting help?">
+No. The other side has closed, and the kernel is waiting for your program to do the same. Find the program with `ss -tanp state close-wait` and fix the path on which it forgets to close.
+</Check>
+
+<Check q="A download runs at 6 Mbit/s over a 1 Gbit/s line with a round trip of 80 ms. There is no loss. What do you suspect?">
+A window that is too small. 6 Mbit/s times 80 ms is about 60 kilobytes on the way at a time, close to the old limit of 64 kilobytes without window scaling. Check the buffers, and look for a device that removes the window scale option.
+</Check>
+
+<Check q="How can a server answer a SYN without remembering the client?">
+It puts the facts it needs into its own sequence number, protected with a secret. The client sends that number back, plus one, in its ACK. The server checks it and rebuilds the connection from it. This is a SYN cookie.
+</Check>
+
+<Check q="What is the difference between flow control and congestion control?">
+Flow control protects the receiver: it states how much room it has left. Congestion control protects the network: the sender estimates how much the path can take. The smaller of the two windows sets the limit.
+</Check>

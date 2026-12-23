@@ -1,0 +1,285 @@
+---
+description: What an IP address says and how to work out any CIDR block. Private and special ranges, cloud subnets, overlaps, IPv6, NDP, SLAAC, ICMP and DHCP, with a calculator.
+minutes: 20
+checked: 2026-12-23
+keywords: [cidr, subnet, subnet mask, netmask, ipv4, ipv6, private address, rfc 1918, dhcp, dora, icmp, ndp, slaac, dual stack, broadcast, calculator, overlap, cgnat]
+reading:
+  - title: 'RFC 4632: Classless Inter-domain Routing (CIDR)'
+    url: https://www.rfc-editor.org/rfc/rfc4632
+    note: Why prefixes replaced the old classes A, B and C.
+  - title: 'RFC 1918: Address Allocation for Private Internets'
+    url: https://www.rfc-editor.org/rfc/rfc1918
+    note: The three private ranges.
+  - title: IANA IPv4 Special-Purpose Address Registry
+    url: https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml
+    note: The full list of ranges with a special meaning.
+  - title: 'RFC 3021: Using 31-Bit Prefixes on IPv4 Point-to-Point Links'
+    url: https://www.rfc-editor.org/rfc/rfc3021
+    note: Why /31 has two usable addresses.
+  - title: 'RFC 4291: IP Version 6 Addressing Architecture'
+    url: https://www.rfc-editor.org/rfc/rfc4291
+    note: Address types and how to write them.
+  - title: 'RFC 4862: IPv6 Stateless Address Autoconfiguration'
+    url: https://www.rfc-editor.org/rfc/rfc4862
+    note: How a machine gives itself an address.
+  - title: 'RFC 2131: Dynamic Host Configuration Protocol'
+    url: https://www.rfc-editor.org/rfc/rfc2131
+    note: Discover, offer, request, acknowledge.
+  - title: Subnet CIDR blocks
+    url: https://docs.aws.amazon.com/vpc/latest/userguide/subnet-sizing.html
+    note: Vendor document, AWS. Lists the five addresses you cannot use.
+  - title: Azure Virtual Network FAQ
+    url: https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-faq
+    note: Vendor document, Microsoft. The same for Azure.
+  - title: What is CIDR?
+    url: https://aws.amazon.com/what-is/cidr/
+    note: A short overview by AWS. Its /23 example is wrong. A /23 is two /24 networks.
+---
+
+## In one minute
+
+An IP address has two parts: which network, and which machine in it. The number after the slash, as in `/26`, is the <Term id="cidr">prefix length</Term>. It says how many of the 32 bits belong to the network. A machine uses it for one decision: is the destination on my own network, or do I need a router? A longer prefix means a smaller block. Two networks can be joined only if their blocks do not overlap. IPv6 works in the same way with 128 bits, and with enough addresses to stop saving them.
+
+## Animation
+
+Follow one address through a `/26`. At the end you can move the line yourself.
+
+<SceneFigure id="A4" />
+
+## How it works
+
+### What IP does
+
+IP carries a packet from one address to another, across as many networks as it takes. It promises nothing else. Packets can be lost, arrive twice or arrive in the wrong order. That is not a flaw. It keeps the routers in the middle simple, and leaves reliability to TCP or QUIC at the ends.
+
+### Work out a block in three steps
+
+A block that is given to one network is called a <Term id="subnet">subnet</Term>.
+
+Take `10.20.77.5/20`.
+
+1. **Find the number that the line cuts.** 20 bits are two full numbers and 4 bits of the third. The third number is the interesting one.
+2. **Find the block size.** 4 of its 8 bits are left, so blocks are 2⁴ = 16 wide: 0, 16, 32, 48, 64, 80.
+3. **Find the block that holds your number.** 77 is between 64 and 80. The network is `10.20.64.0/20` and the last address is `10.20.79.255`.
+
+More examples to check yourself against:
+
+| Address | Network | Last address | Addresses | For machines |
+| --- | --- | --- | --- | --- |
+| `192.168.10.77/26` | `192.168.10.64` | `192.168.10.127` | 64 | 62 |
+| `10.20.77.5/20` | `10.20.64.0` | `10.20.79.255` | 4,096 | 4,094 |
+| `172.16.5.10/23` | `172.16.4.0` | `172.16.5.255` | 512 | 510 |
+| `192.168.1.200/28` | `192.168.1.192` | `192.168.1.207` | 16 | 14 |
+| `10.0.0.6/31` | `10.0.0.6` | `10.0.0.7` | 2 | 2 |
+| `10.0.0.7/32` | `10.0.0.7` | `10.0.0.7` | 1 | 1 |
+
+The usual rule is "minus two", for the network and the broadcast address. The last two rows are the exceptions. A `/31` is for links between two routers and both addresses are used. A `/32` is one single address, common in route tables and firewall rules.
+
+### Calculator
+
+It runs in your browser and sends nothing anywhere. If you read this without JavaScript, use the Python line further down.
+
+<CidrTool />
+
+### Ranges with a special meaning
+
+| Range | Purpose |
+| --- | --- |
+| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` | <Term id="private-address">Private</Term>. Use them freely inside. They are not routed on the internet |
+| `100.64.0.0/10` | Shared space for providers that put many customers behind one address (carrier NAT) |
+| `127.0.0.0/8` | <Term id="loopback">Loopback</Term>: this machine |
+| `169.254.0.0/16` | <Term id="link-local">Link-local</Term>. A machine takes one when DHCP fails. Clouds also use `169.254.169.254` for instance metadata |
+| `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` | For documentation. This site uses them |
+| `224.0.0.0/4` | Multicast: one sender, a group of receivers |
+| `0.0.0.0/0` | Not a range to use, but "any address": the default route |
+
+Note that `172.16.0.0/12` ends at `172.31.255.255`. Everything from 172.32 upwards is public and belongs to someone.
+
+### Subnets in the cloud
+
+Cloud providers take some addresses of every subnet for themselves. A small subnet loses most of its room.
+
+<Note title="Vendor facts, checked on 2026-12-23">
+**AWS** keeps five addresses in each subnet: the first four and the last. Subnets go from `/16` to `/28`, so the smallest one has 11 free addresses, not 14. **Azure** also keeps five: the first four and the last. Its smallest subnet is `/29`, with three free addresses. **Google Cloud** keeps four in the primary range: the first two and the last two.
+</Note>
+
+Plan for growth. Every pod, container, load balancer and private endpoint may need its own address, and making a subnet larger later is often hard or impossible.
+
+### Overlapping blocks
+
+Two CIDR blocks either have nothing in common or one lies inside the other. They cannot overlap by half. If your network and a partner's network both use `10.0.0.0/16`, a router cannot know which `10.0.1.5` you mean, so the two cannot simply be joined.
+
+There are three ways out. Renumber one side, which is clean and slow. Translate addresses with <Term id="nat">NAT</Term> at the border, which works but makes logs harder to read. Or publish single services through a private endpoint, so that the networks never meet. The cheapest fix is to plan before you build: keep one list of who uses which block, and give each environment its own.
+
+### IPv6 in one page
+
+An IPv6 address has 128 bits, written as eight groups in hexadecimal. `2001:0db8:0000:0000:0000:0000:0000:0010` becomes `2001:db8::10`. Leave out leading zeros, and replace one run of zero groups with `::`.
+
+| | IPv4 | IPv6 |
+| --- | --- | --- |
+| Length | 32 bits | 128 bits |
+| Usual size of a LAN | `/24` or what fits | `/64`, always |
+| Finding a neighbour | ARP, by broadcast | <Term id="ndp">NDP</Term>, by multicast |
+| Getting an address | DHCP | <Term id="slaac">SLAAC</Term>, DHCPv6 or both |
+| Address for the link only | Rare | Every interface has one, from `fe80::/10` |
+| Private range | RFC 1918 | `fc00::/7`, unique local addresses |
+| NAT | Normal | Not needed |
+| Splitting large packets | Routers may do it | Only the sender |
+
+**NDP** replaces ARP. It asks a small multicast group and not everyone. It also finds routers. **SLAAC** lets a machine build its own address: the router announces the first 64 bits, and the machine chooses the rest, usually at random and changing over time for privacy. The announcement can tell the machine to ask DHCPv6 as well.
+
+Most networks run both versions side by side, which is called <Term id="dual-stack">dual stack</Term>. A program that finds both addresses usually tries IPv6 first and falls back quickly. A broken IPv6 path then shows up as a short delay at the start of each connection.
+
+### ICMP: the network's error messages
+
+<Term id="icmp">ICMP</Term> carries reports about packets. Ping is the famous part, but it is not the important one.
+
+| Message | Meaning | Who needs it |
+| --- | --- | --- |
+| Echo request and reply | Are you there? Yes | `ping` |
+| Destination unreachable | No route, port closed, or not allowed | Programs, so they fail fast |
+| Fragmentation needed (IPv6: packet too big) | Your packet is larger than the next link | TCP, to find the right size |
+| Time exceeded | The TTL reached zero | `traceroute` |
+
+Do not block all of ICMP. Without "fragmentation needed", large transfers hang while small ones work. In IPv6 it is worse, because NDP itself is ICMPv6. Block it all and nothing works.
+
+### DHCP: how a machine gets its address
+
+A new machine has no address and does not know whom to ask, so it calls out to everyone. <Term id="dhcp">DHCP</Term> takes four messages, known as DORA:
+
+| Step | From | Message |
+| --- | --- | --- |
+| **D**iscover | Client, to everyone | Is there a DHCP server? |
+| **O**ffer | Server | You can have `192.168.1.114` for one hour |
+| **R**equest | Client, to everyone | I take the offer from that server |
+| **A**cknowledge | Server | It is yours. Here are the gateway and the DNS servers |
+
+The address is only lent. Halfway through, the client asks to extend the lease. A broadcast does not cross a router, so a server on another network needs a DHCP relay on the router in between.
+
+## For software engineers
+
+**`0.0.0.0` and `127.0.0.1` are not the same.** A server that listens on `127.0.0.1` accepts only connections from its own machine. In a container that means nobody. Listen on `0.0.0.0` (or `::`) to accept from outside, and let a firewall decide who may.
+
+**Store addresses as addresses.** Use a library or a database type that understands them. Comparing text gives wrong answers: as text, `10.0.0.9` sorts after `10.0.0.10`. A "simple" pattern will miss IPv6 altogether.
+
+**Do not assume that an address is a person.** Many users share one address behind NAT, and one phone changes address several times a day. Do not tie a login session or a hard block to one address.
+
+**Watch Docker's own ranges.** By default Docker takes private blocks for its networks. If one of them collides with your company network or VPN, some servers become unreachable from that machine only. You can set other ranges in the Docker settings.
+
+## For security engineers
+
+<Rows
+  label="Attacks that use addressing"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['A false DHCP server gives out its own gateway or DNS server', 'Offers from an unknown address; clients with an unexpected gateway', 'DHCP snooping on switches; alerts on unknown DHCP servers'],
+    ['False IPv6 router announcements, on a network that "does not use IPv6"', 'A default IPv6 route that nobody set up; router advertisements from a user port', 'RA Guard on switches; manage IPv6, or switch it off knowingly'],
+    ['Reaching cloud metadata: a web application is tricked into fetching `169.254.169.254`', 'Requests from the application to a link-local address', 'Require session tokens for metadata (IMDSv2 on AWS); block link-local and private targets in anything that fetches URLs'],
+    ['Going around IPv4 rules through IPv6', 'Connections over IPv6 to a server whose IPv4 port is closed', 'Write each rule for both versions; scan both'],
+    ['Forged source addresses', 'Packets from outside that carry an inside address', 'Drop packets at the edge if their source cannot be on that side (BCP 38)'],
+  ]}
+/>
+
+**A private address is not protection.** RFC 1918 addresses are not reachable from the internet directly. They are fully reachable for anyone who is already inside, and for any server that can be tricked into sending a request.
+
+**Read allow lists with a calculator.** `203.0.113.0/2` instead of `/24` is one missing key press, and it opens the door to a quarter of the internet. Check the size of each block in a review, not only the first numbers.
+
+**IPv6 is probably on already.** Current systems turn it on by default and prefer it. If your monitoring looks only at IPv4, you see half the picture.
+
+## Try it
+
+The output comes from a private test network, run on 2026-12-23.
+
+### What is my address, and how large is my network?
+
+<Terminal
+  command="ip addr show eth0"
+  os="Linux. On macOS use: ifconfig en0"
+  output={`
+2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP
+    link/ether 00:00:5e:00:53:0a brd ff:ff:ff:ff:ff:ff
+    inet 192.168.1.20/24 scope global eth0
+    inet6 fe80::200:5eff:fe00:530a/64 scope link
+`}
+/>
+
+Shortened to the lines that matter. `/24` is the prefix. `scope link` marks the IPv6 address that works only on this link. It exists even though nobody set up IPv6. An address that starts with `169.254` in this place means that DHCP failed.
+
+### Let Python do the sums
+
+Handy on a server without a calculator. It works wherever Python 3 is installed.
+
+<Terminal
+  command={`python3 -c "import ipaddress as i; n=i.ip_interface('192.168.10.77/26').network; print(n, n[0], n[-1], n.num_addresses)"`}
+  output={`
+192.168.10.64/26 192.168.10.64 192.168.10.127 64
+`}
+/>
+
+### Do two networks overlap?
+
+<Terminal
+  command={`python3 -c "import ipaddress as i; print(i.ip_network('10.0.0.0/16').overlaps(i.ip_network('10.0.128.0/20')))"`}
+  output={`
+True
+`}
+/>
+
+### Watch a machine get an address
+
+Start this and then reconnect to the network. `-v` shows the DHCP fields. Shortened here:
+
+<Terminal
+  command="sudo tcpdump -vni eth0 port 67 or port 68"
+  output={`
+0.0.0.0.68 > 255.255.255.255.67: BOOTP/DHCP, Request from 00:00:5e:00:53:0e
+    DHCP-Message (53), length 1: Discover
+192.168.1.1.67 > 192.168.1.114.68: BOOTP/DHCP, Reply
+    Your-IP 192.168.1.114
+    DHCP-Message (53), length 1: Offer
+    Lease-Time (51), length 4: 3600
+    Subnet-Mask (1), length 4: 255.255.255.0
+    Default-Gateway (3), length 4: 192.168.1.1
+    Domain-Name-Server (6), length 4: 192.0.2.53
+`}
+/>
+
+The client sends from `0.0.0.0`, because it has no address yet. Request and acknowledge follow with the same fields.
+
+## When it breaks
+
+<Rows
+  label="Common addressing failures"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['The machine has an address that starts with `169.254`', 'No DHCP server answered', '`sudo tcpdump -ni eth0 port 67 or port 68` shows Discover and no Offer'],
+    ['It reaches some machines in its subnet, not others', 'Wrong prefix: it takes neighbours for strangers, or strangers for neighbours', 'Compare the prefix in `ip addr` with that of a working machine'],
+    ['A VPN is connected, but one office network cannot be reached', 'Your home network uses the same block', '`ip route get 192.168.1.50` shows your own network card, not the VPN'],
+    ['A subnet in the cloud is full although few machines run', 'Reserved addresses, and one address for each pod, endpoint or load balancer', 'The number of free addresses in the subnet, in the console or API'],
+    ['Each new connection starts with a short delay', 'IPv6 is set up but does not work, and programs try it first', '`curl -6 -v https://www.example.com` hangs, `curl -4` is fast'],
+    ['Peering of two networks is refused', 'Their blocks overlap', 'The calculator above, with both blocks'],
+    ['The service works on the server and nowhere else', 'It listens only on `127.0.0.1`', '`ss -ltn` shows `127.0.0.1:8080` and not `0.0.0.0:8080`'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="Which network does 172.16.5.10/23 belong to, and what is its last address?">
+`172.16.4.0/23`, up to `172.16.5.255`. The line cuts the third number after 7 bits, so blocks are 2 wide: 0, 2, 4, 6. The number 5 falls into the block that starts at 4. A `/23` is exactly two `/24` networks.
+</Check>
+
+<Check q="You need 50 virtual machines in one AWS subnet. Is a /26 large enough?">
+Yes. 64 addresses minus the 5 that AWS keeps leaves 59. It leaves little room to grow, though. A `/25` costs nothing extra if the space is free.
+</Check>
+
+<Check q="Your company uses 10.0.0.0/16. A partner uses 10.0.200.0/24. Can you set up a site-to-site VPN without changes?">
+No. The partner's block lies inside yours. Your machines would treat those addresses as local and never send them to the VPN. One side has to renumber or translate its addresses.
+</Check>
+
+<Check q="A security review recommends blocking all ICMP. What is your answer?">
+Not all of it. Limit echo requests from outside if you like. Let "fragmentation needed", "packet too big" and "time exceeded" through, or large transfers will hang. In IPv6, neighbour discovery needs ICMPv6 to work at all.
+</Check>
+
+<Check q="How many usable addresses does a /31 have?">
+Two. On a link between two routers there is no need for a network or a broadcast address, so both can be used.
+</Check>

@@ -149,11 +149,15 @@ Plain DNS has no signature and no encryption. Whoever answers first with the rig
 
 ### How poisoning is stopped
 
+<SceneFigure id="A10" />
+
 A resolver accepts a reply only if it matches the question it sent. The attacker cannot see the question and has to guess. The query ID gives 65,536 possibilities, which is too few. If the resolver also picks a random source port, the attacker has to guess both at once, and that takes billions of tries on average. Random ports make forgery unlikely. They do not make it impossible.
 
 <Term id="dnssec">DNSSEC</Term> solves it properly. The zone owner signs the records, and each parent zone vouches for the key of its child, up to the root. A resolver that validates will reject a forged answer, no matter how well it was guessed. DNSSEC proves that an answer is real. It does not hide the question or the answer.
 
 ### Who can see the question
+
+The second view of the animation above shows the same question three times: open, sealed on its own port, and hidden among web traffic.
 
 | | Plain DNS | DNS over TLS (DoT) | DNS over HTTPS (DoH) |
 | --- | --- | --- | --- |

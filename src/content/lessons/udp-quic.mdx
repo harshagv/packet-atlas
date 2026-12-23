@@ -1,0 +1,199 @@
+---
+description: Why some protocols choose UDP, how QUIC builds secure streams on top of it, what head-of-line blocking is, and what happens when a network blocks UDP port 443.
+minutes: 14
+checked: 2026-12-23
+keywords: [udp, quic, http/3, h3, stream, head-of-line blocking, 0-rtt, 1-rtt, connection migration, connection id, alt-svc, replay, amplification, udp 443]
+reading:
+  - title: 'RFC 768: User Datagram Protocol'
+    url: https://www.rfc-editor.org/rfc/rfc768
+    note: Three pages. You can read all of it.
+  - title: 'RFC 8085: UDP Usage Guidelines'
+    url: https://www.rfc-editor.org/rfc/rfc8085
+    note: What you take on when you build on UDP.
+  - title: 'RFC 9000: QUIC, A UDP-Based Multiplexed and Secure Transport'
+    url: https://www.rfc-editor.org/rfc/rfc9000
+    note: The transport itself.
+  - title: 'RFC 9001: Using TLS to Secure QUIC'
+    url: https://www.rfc-editor.org/rfc/rfc9001
+    note: Section 9.2 explains the replay risk of 0-RTT.
+  - title: 'RFC 9114: HTTP/3'
+    url: https://www.rfc-editor.org/rfc/rfc9114
+    note: How HTTP uses QUIC, and how clients find out that they may.
+  - title: 'RFC 9308: Applicability of the QUIC Transport Protocol'
+    url: https://www.rfc-editor.org/rfc/rfc9308
+    note: Practical advice. Includes the need for a fallback.
+  - title: 'RFC 8470: Using Early Data in HTTP'
+    url: https://www.rfc-editor.org/rfc/rfc8470
+    note: How servers can refuse a risky early request.
+---
+
+## In one minute
+
+UDP sends single messages and promises nothing: no connection, no order, no repeats. That is enough for a short question such as DNS, and it is a good base for people who want to build their own rules. QUIC does that. It adds reliable streams, congestion control and TLS 1.3 on top of UDP, and it is what HTTP/3 runs on. Its main gain is that a lost packet holds up only the data it belongs to. Some networks block UDP, so every client needs a way back to TCP.
+
+## Animation
+
+The same nine packets arrive over three versions of HTTP. Lose one of them, and see who has to wait.
+
+<SceneFigure id="A8" />
+
+## How it works
+
+### UDP: a port number and little else
+
+| | TCP | UDP |
+| --- | --- | --- |
+| Before the first data | One round trip | Nothing |
+| Unit | A stream of bytes | Separate messages |
+| Lost data | Sent again | Your problem |
+| Order | Kept | Not kept |
+| Speed control | Built in | Your problem |
+| Header | At least 20 bytes | 8 bytes |
+
+UDP is a good choice in three cases:
+
+- **One question, one answer.** DNS, NTP. If the answer is lost, ask again.
+- **Old data is worthless.** In a phone call, a word that arrives a second late is of no use. It is better to skip it.
+- **You bring your own rules.** QUIC, WireGuard and many games do.
+
+UDP is not "faster" by nature. The packets travel at the same speed. What you save is the handshake and the waiting for lost data. If you need those guarantees, you have to build them, and that is hard to do well.
+
+### QUIC: what it adds
+
+<Term id="quic">QUIC</Term> puts into one protocol what used to be spread over TCP, TLS and HTTP/2. It lives in the application or a library, not in the operating system, so it can be updated together with a browser.
+
+| Feature | What it means |
+| --- | --- |
+| <Term id="stream">Streams</Term> | Many independent, ordered flows in one connection |
+| Built-in TLS 1.3 | There is no unencrypted QUIC. Most of the header is hidden too |
+| One combined handshake | Transport and encryption are set up together |
+| <Term id="connection-id">Connection IDs</Term> | A connection is known by an ID, not by addresses and ports |
+| Congestion control | As with TCP, but in the library |
+
+### Head-of-line blocking
+
+Think of a supermarket. HTTP/1.1 is one till: everyone waits for the person in front. HTTP/2 lets shoppers mix their goods on one belt, so nobody waits for a whole trolley. But it is still one belt. If it stops, it stops for all. HTTP/3 gives each shopper their own belt.
+
+In technical terms: HTTP/2 mixes many requests in one TCP connection. TCP knows nothing about requests. It sees one stream of bytes and has to deliver it in order. One missing packet therefore holds back everything behind it. This is <Term id="head-of-line">head-of-line blocking</Term>. QUIC knows the streams, so only the stream with the gap waits.
+
+Be careful with expectations. Without loss there is nothing to block, and the difference is small. The gain is largest on mobile networks and long distances.
+
+### Round trips before the first request
+
+| | New connection | Returning visitor |
+| --- | --- | --- |
+| TCP and TLS 1.2 | 3 | 2 |
+| TCP and TLS 1.3 | 2 | 2, or 1 with early data |
+| QUIC | 1 | 1, or 0 with early data |
+
+With <Term id="zero-rtt">0-RTT</Term>, a client that has been here before sends its request in the very first packet. It encrypts it with a key from last time. This is fast, and it has a price, which the security section explains.
+
+### Changing networks
+
+You leave the house, and your phone changes from Wi-Fi to mobile data. Its address changes. For TCP that is a different 5-tuple, so all connections break. QUIC looks at the connection ID, tests the new path and carries on. This is called connection migration. It needs cooperation from load balancers: they must send packets by connection ID, not by address.
+
+### How a browser finds HTTP/3
+
+A browser cannot know beforehand whether a server speaks QUIC. It usually learns it in one of two ways:
+
+1. It connects over TCP, and the response has the header `alt-svc: h3=":443"`. The next connection can use QUIC.
+2. A DNS record of type HTTPS says so before the first connection.
+
+If QUIC does not work, the browser uses TCP. A study quoted in RFC 9308 found that 3 to 5 percent of networks block all UDP. Company networks often block UDP port 443 on purpose. A good client tries both and does not make the user wait.
+
+## For software engineers
+
+**You rarely need to write UDP code.** For the web, let your CDN or proxy speak HTTP/3 to browsers. Behind it, on a clean network with little loss, HTTP/2 or HTTP/1.1 is fine.
+
+**Keep the TCP path healthy.** Some of your users will always take it. Test it, and watch both in your monitoring.
+
+**If you do use UDP, take care of four things.** Keep messages below about 1,200 bytes, so that they fit every path. Handle loss, repeats and wrong order. Slow down when packets are lost. And never send a large answer to an address that you have not checked.
+
+**Use early data only for harmless requests.** Anything sent with 0-RTT can be delivered twice. `GET /style.css` is fine. `POST /payments` is not.
+
+**Fewer tools can look inside.** A capture of QUIC shows encrypted packets. For debugging, use the browser's network panel, the logs of the library (qlog), or a key log file on your own machine.
+
+## For security engineers
+
+<Rows
+  label="Attacks on UDP and QUIC"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['Reflection and amplification: a small question with a forged sender makes a server send a large answer to the victim', 'Large UDP answers that nobody asked for, from ports such as 53 or 123', 'Do not run open resolvers or time servers; limit the answer rate; drop forged sources at the edge. QUIC servers may send at most three times what they received until the address is proven'],
+    ['Replay of 0-RTT data: someone records the first packet and sends it again', 'The same request twice within seconds, marked with `Early-Data: 1`', 'Turn early data off, or allow it only for safe requests; answer others with status 425'],
+    ['Going around inspection: a proxy that reads TLS over TCP does not see QUIC', 'UDP traffic to port 443 from clients that should use the proxy', 'Decide on purpose: inspect QUIC if your product can, or block UDP 443 so that clients fall back to TCP'],
+    ['UDP flood', 'High packet rate to random ports; many "port unreachable" answers', 'Filter unused UDP ports upstream; rate limits; a DDoS service'],
+  ]}
+/>
+
+**Blocking UDP 443 is a legitimate choice, but know its cost.** Users lose the speed gain and the smooth change of networks. Reject with an ICMP message where you can, because silent dropping makes some clients wait before they fall back.
+
+**A stateful firewall has little to go on.** UDP has no open and close. The firewall guesses from time: a flow without packets for a while, often 30 seconds to a few minutes, is forgotten. Long quiet flows need a keepalive.
+
+## Try it
+
+### Does a site offer HTTP/3?
+
+<Terminal
+  command={`curl -sI https://example.com | grep -iE "^HTTP|^alt-svc"`}
+  os="macOS and Linux"
+  output={`
+HTTP/2 200
+alt-svc: h3=":443"; ma=86400
+`}
+/>
+
+Run on 2026-12-23. The request itself went over HTTP/2. The second line is the offer: HTTP/3 is available on UDP port 443, and you may remember that for 86,400 seconds, one day.
+
+### Try it with curl
+
+<Terminal command="curl --version | grep -o HTTP3" />
+
+If this prints `HTTP3`, your curl can do it, and `curl --http3 -sI https://example.com` tries QUIC first. If it prints nothing, as on our test machines, your copy was built without it. A browser can show the same: open the developer tools, go to the network panel, and turn on the Protocol column. Look for `h3`.
+
+### A closed UDP port answers too
+
+There is no handshake in UDP, so how do you learn that nobody is there? From ICMP. Send a message to a port without a listener on a machine of your own, and watch:
+
+<Terminal
+  command="sudo tcpdump -ni eth0 udp port 9999 or icmp"
+  output={`
+IP 192.168.1.20.55777 > 203.0.113.10.9999: UDP, length 6
+IP 203.0.113.10 > 192.168.1.20: ICMP 203.0.113.10 udp port 9999 unreachable, length 42
+`}
+/>
+
+The output is from a private test network. If a firewall drops the packet, you see only the first line. That is the problem with testing UDP: silence can mean "blocked", "lost" or "arrived, but the program has nothing to say".
+
+## When it breaks
+
+<Rows
+  label="Common failures with UDP and QUIC"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['A site is slow to start in the office, fast at home', 'The office drops UDP 443, and the browser waits before it falls back', 'The network panel shows `h2` in the office and `h3` at home'],
+    ['HTTP/3 is on, but nobody uses it', 'UDP 443 is not open on the firewall or load balancer, or the `alt-svc` header is missing', '`curl -sI` shows no `alt-svc`; the firewall log shows denied UDP 443'],
+    ['Small answers arrive, large ones do not', 'Large UDP packets are split, and the pieces are dropped', '`dig` works, `dig +bufsize=4096` with a large answer fails'],
+    ['A video call drops after some quiet minutes', 'NAT or the firewall forgot the flow', 'It happens after the same idle time each time. A keepalive cures it'],
+    ['`nc -u` says that a UDP port is open, but nothing works', 'No answer counts as open. UDP cannot confirm', 'Use the real client, or `sudo tcpdump` on the server'],
+    ['QUIC connections break when a load balancer changes its servers', 'It chooses by address and port, not by connection ID', 'Failures match the time of the change; TCP connections do not show it'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="Why does DNS normally use UDP?">
+One question and one answer fit into one packet each. A TCP handshake would double the waiting time. If the answer is lost, the client asks again. For large answers, DNS changes to TCP.
+</Check>
+
+<Check q="HTTP/2 was meant to end head-of-line blocking. Why did it come back?">
+HTTP/2 ended it between requests, but all requests share one TCP connection. TCP delivers bytes in order, so one lost packet holds back every request behind it. QUIC keeps the order only inside each stream.
+</Check>
+
+<Check q="A developer wants to turn on 0-RTT for the whole shop. What do you ask?">
+Which requests change something. Early data can be replayed, so an order or a payment could be carried out twice. Allow it only for safe requests, and let the server answer 425 Too Early to the others.
+</Check>
+
+<Check q="Your company inspects web traffic in a proxy, but some video sites do not show up in its logs. What could be the reason?">
+The browser may use HTTP/3 over UDP port 443, which the proxy does not handle. Block UDP 443 so that browsers fall back to TCP, or use a product that can inspect QUIC.
+</Check>

@@ -65,7 +65,7 @@ describe('addresses in lessons and scenes', () => {
     text: readFileSync(new URL(`../../src/scenes/${f}`, import.meta.url), 'utf8'),
   }));
 
-  const safe = /^(?:10\.|127\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|0\.0\.0\.0|169\.254\.|255\.|224\.)/;
+  const safe = /^(?:10\.|127\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|0\.0\.0\.0|169\.254\.|255\.|224\.|100\.64\.0\.0)/;
 
   it.each([...lessons, ...scenes])('are private or for documentation: $slug', ({ text }) => {
     const addresses = text.match(/(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/g) ?? [];

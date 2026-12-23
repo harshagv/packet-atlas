@@ -1,0 +1,255 @@
+---
+description: How a router picks the next hop. Longest prefix match, administrative distance, metric, TTL and traceroute, OSPF and BGP, ECMP, anycast, asymmetric and policy routing.
+minutes: 17
+checked: 2026-12-23
+keywords: [route table, longest prefix match, administrative distance, metric, ttl, traceroute, ospf, bgp, ecmp, anycast, asymmetric routing, policy routing, udr, default gateway, rpki, black hole]
+reading:
+  - title: 'RFC 1812: Requirements for IP Version 4 Routers'
+    url: https://www.rfc-editor.org/rfc/rfc1812
+    note: Section 5.2.4 is the origin of longest prefix match as a rule.
+  - title: 'RFC 2328: OSPF Version 2'
+    url: https://www.rfc-editor.org/rfc/rfc2328
+    note: The first chapters explain the idea well.
+  - title: 'RFC 4271: A Border Gateway Protocol 4 (BGP-4)'
+    url: https://www.rfc-editor.org/rfc/rfc4271
+    note: How networks tell each other what they can reach.
+  - title: 'RFC 6811: BGP Prefix Origin Validation'
+    url: https://www.rfc-editor.org/rfc/rfc6811
+    note: How a router uses RPKI to reject false announcements.
+  - title: 'RFC 3704: Ingress Filtering for Multihomed Networks'
+    url: https://www.rfc-editor.org/rfc/rfc3704
+    note: Source address checks, and why the strict version breaks asymmetric routes.
+  - title: 'RFC 4786: Operation of Anycast Services'
+    url: https://www.rfc-editor.org/rfc/rfc4786
+    note: One address, many places.
+  - title: Understand Administrative Distance
+    url: https://www.cisco.com/c/en/us/support/docs/ip/border-gateway-protocol-bgp/15986-admin-distance.html
+    note: Vendor document, Cisco. The table of default values.
+  - title: Route priority
+    url: https://docs.aws.amazon.com/vpc/latest/userguide/route-tables-priority.html
+    note: Vendor document, AWS.
+  - title: Virtual network traffic routing
+    url: https://learn.microsoft.com/en-us/azure/virtual-network/virtual-networks-udr-overview
+    note: Vendor document, Microsoft. System routes and user-defined routes.
+---
+
+## In one minute
+
+A router joins networks. For each packet it looks at the destination address, finds the best line in its route table and passes the packet to the next router. It does not know the whole way, only the next step. If several lines match, the one with the longest prefix wins, because it is the most exact. The table is filled by hand, or by routers that talk to each other. The way back is chosen separately and can be different. Many puzzling faults come from exactly that.
+
+## Animation
+
+The first view shows how one line wins. The second follows a packet across three routers, and shows what happens when its counter runs out or its reply takes another road.
+
+<SceneFigure id="A5" />
+
+## How it works
+
+### The route table
+
+Every machine has one, not only routers. Each line says: for these addresses, go this way.
+
+| Destination | Next hop | Meaning |
+| --- | --- | --- |
+| `10.1.2.0/24` | `192.168.1.3` | A small, exact block |
+| `10.1.0.0/16` | `192.168.1.2` | A larger block around it |
+| `192.168.1.0/24` | directly connected | My own network. No router needed |
+| `0.0.0.0/0` | `192.168.1.1` | Everything else: the <Term id="gateway">default route</Term> |
+
+A packet to `10.1.2.77` matches lines 1, 2 and 4. Line 1 wins, because 24 matching bits say more than 16 or 0. This is <Term id="longest-prefix">longest prefix match</Term>. The order of the lines does not matter. The default route matches everything and always loses against anything better.
+
+If nothing matches, the router drops the packet and usually reports "network unreachable".
+
+### Three rules that people mix up
+
+A router may hear about the same block from several sources. Two rules decide which one gets into the table. A third is used for each packet.
+
+| Rule | Question it answers | When it is used |
+| --- | --- | --- |
+| <Term id="administrative-distance">Administrative distance</Term> | Which source do I trust more? Lower wins | When the table is built, for the same prefix |
+| <Term id="metric">Metric</Term> | Which of the paths from that source is cheaper? Lower wins | When the table is built, for the same prefix |
+| Longest prefix match | Which line fits this packet best? | For every packet |
+
+The consequence matters: **a more exact route always wins over a more trusted one.** A hand-made route for `10.0.0.0/8` does not help against a learned route for `10.1.2.0/24`.
+
+<Note title="Vendor facts, checked on 2026-12-23">
+The usual distances on **Cisco** devices are: connected 0, static 1, external BGP 20, OSPF 110, internal BGP 200. Other makers use other numbers. **Linux** has no administrative distance. It has only a metric for each route. **AWS** and **Azure** use longest prefix match too. For the same prefix, Azure prefers your own route (UDR), then BGP, then its built-in routes.
+</Note>
+
+### TTL: why packets do not live for ever
+
+If two routers point at each other by mistake, a packet would bounce between them without end. So every packet carries a counter, the <Term id="ttl-ip">TTL</Term>. Each router lowers it by one. The router that reaches zero drops the packet and tells the sender with an ICMP message.
+
+`traceroute` turns this into a tool. It sends packets with TTL 1, 2, 3 and so on. Each one dies one router further on, and each router reveals its address by complaining.
+
+### Where routes come from
+
+| Source | How it works | Good for |
+| --- | --- | --- |
+| Connected | The router has an address in that network | Always there |
+| Static | Someone types it in | Small networks, a default route, a fixed exception. It does not notice when the path fails |
+| <Term id="ospf">OSPF</Term> | Routers describe their links to all others. Each one draws the same map and works out the shortest paths | Inside one organisation. Reacts within seconds |
+| <Term id="bgp">BGP</Term> | Networks tell their neighbours which blocks they can reach, and through whom | Between organisations, large data centres, cloud connections |
+
+The internet consists of tens of thousands of independent networks. Each one is called an <Term id="autonomous-system">autonomous system</Term> and has a number. BGP connects them. It does not look for the fastest path. It follows policy, and policy often means money: a route through a customer earns, a route through a provider costs. That is why your packets sometimes take a strange way round.
+
+### Several equal paths
+
+If two paths are equally good, a router can use both. This is <Term id="ecmp">ECMP</Term>. To keep the packets of one connection in order, it calculates a number from addresses and ports, and that number picks the path. One connection always takes the same path. Two connections between the same machines can take different ones.
+
+So if one of four links is faulty, a quarter of all connections fail and the rest are perfect. If "it works on the third try", think of this.
+
+### Anycast
+
+With <Term id="anycast">anycast</Term>, the same address is announced from many places. Routing takes each user to one that is near in network terms. Public DNS resolvers and CDNs work in this way. If one place fails, it stops announcing and users move to the next one. It also spreads an attack over many sites.
+
+### The way back is a different question
+
+Routing is decided for each direction on its own. If the way there and the way back differ, that is <Term id="asymmetric-routing">asymmetric routing</Term>. On the open internet it is normal and does no harm. It becomes a problem when a stateful device sits on one of the two paths. A firewall that sees only half of a conversation treats the packets as invalid and drops them.
+
+### Policy routing
+
+Sometimes the destination is not enough. Policy routing also looks at the source, the port or the incoming interface. "Traffic from the guest network leaves through the second provider" is such a rule. In Linux it is done with `ip rule` and more than one route table.
+
+In a cloud, each subnet has its own route table. That is policy routing by source: which table applies depends on where the packet starts. A typical use is to send all outgoing traffic through a firewall by pointing `0.0.0.0/0` at it.
+
+## For software engineers
+
+**"It works from my machine" can be a route.** Two machines with the same code and different route tables see different networks. Compare `ip route get <address>` on both.
+
+**A VPN changes your table.** A client that installs `10.0.0.0/8` takes over everything in that range, including a container network on your own machine. One more exact route brings it back.
+
+**Changing a cloud route table is a production change.** It acts at once, on every machine in the subnet, and there is no gradual rollout. Look at the return path before you press save.
+
+**Do not count hops.** Fewer routers does not mean faster. One hop can be a cable in a rack or a cable under an ocean. Measure the round trip.
+
+## For security engineers
+
+<Rows
+  label="Attacks on routing"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['BGP hijack: a network announces a block that belongs to someone else, often a more exact one, and longest prefix match does the rest', 'A new origin or a new, longer prefix for your block in public route monitors; users far away see certificate errors', 'Sign your origins with RPKI and reject invalid ones; prefix filters towards neighbours; alerts from a route monitor'],
+    ['Route leak: a network passes on routes that it should have kept, mostly by mistake', 'Traffic takes a sudden detour; latency jumps', 'Import and export filters; a limit for the number of prefixes per neighbour'],
+    ['A false neighbour joins the internal routing protocol and announces routes', 'A new neighbour in the logs; routes with an unknown source', 'Authentication for OSPF and BGP sessions; no routing protocol on ports where users sit'],
+    ['Forged source addresses, used to hide or to reflect attacks', 'Packets on an interface where their source cannot be', 'Reverse path checks (uRPF) near the edge. Use the loose mode where routes are asymmetric'],
+    ['Someone changes a cloud route table and sends traffic through their own machine', 'A route change in the audit log; a new next hop', 'Few people with the right to change routes; an alert on each change; TLS inside the network'],
+  ]}
+/>
+
+**RPKI checks the origin, not the path.** It stops the common mistake and the simple hijack. A skilled attacker can still pretend to be on the way to the true origin. Encryption with checked certificates remains the last line: whoever diverts the traffic gets only ciphertext.
+
+**Routes are part of segmentation.** If there is no route, there is no path, whatever the firewall says. The reverse also holds. A new peering or transit link can open a path that nobody has on a diagram. Review routes and firewall rules together.
+
+## Try it
+
+The output comes from a private test network, run on 2026-12-23. The commands are for Linux.
+
+### Ask your machine which way it would go
+
+<Terminal
+  command="ip route"
+  os="Linux. On macOS and Windows use: netstat -rn"
+  output={`
+default via 192.168.1.1 dev eth0
+192.168.1.0/24 dev eth0 proto kernel scope link src 192.168.1.20
+`}
+/>
+
+Reading the table is one thing. It is better to let the kernel decide:
+
+<Terminal
+  command="ip route get 203.0.113.10"
+  output={`
+203.0.113.10 via 192.168.1.1 dev eth0 src 192.168.1.20 uid 0
+    cache
+`}
+/>
+
+This is the most useful routing command there is. It shows the next hop, the interface and the source address for one destination. If there is no `via`, the destination is on your own network.
+
+### See the longest prefix win
+
+With three nested routes in the table, the same command gives three different answers:
+
+<Terminal
+  command="for ip in 10.1.2.77 10.1.9.9 10.9.9.9; do ip route get $ip | head -1; done"
+  output={`
+10.1.2.77 via 192.168.1.3 dev eth0 src 192.168.1.20 uid 0
+10.1.9.9 via 192.168.1.2 dev eth0 src 192.168.1.20 uid 0
+10.9.9.9 via 192.168.1.1 dev eth0 src 192.168.1.20 uid 0
+`}
+/>
+
+The table held `10.1.2.0/24`, `10.1.0.0/16` and `10.0.0.0/8`. Each address went to the most exact line that fits.
+
+### Follow the path
+
+<Terminal
+  command="traceroute -n example.com"
+  os="Linux and macOS. On Windows use: tracert -d example.com"
+  output={`
+traceroute to 203.0.113.10 (203.0.113.10), 30 hops max, 60 byte packets
+ 1  192.168.1.1  0.021 ms  0.002 ms  0.001 ms
+ 2  198.51.100.2  0.008 ms  0.002 ms  0.002 ms
+ 3  198.51.100.6  0.522 ms  0.005 ms  0.003 ms
+ 4  203.0.113.10  0.021 ms  0.004 ms  0.003 ms
+`}
+/>
+
+This is the test network from the animation, so your own addresses and times will look different. Each line is one router, tried three times. A line of `* * *` means that this router did not answer. That alone is no fault: many routers are set to stay quiet. It is a fault only if every line after it is silent too.
+
+If a firewall blocks the usual probes, use the port you care about: `sudo traceroute -n -T -p 443 example.com` on Linux.
+
+### Watch the counter run out
+
+<Terminal
+  command="ping -c 1 -t 2 203.0.113.10"
+  os="Linux. On macOS, use -m 2 in place of -t 2"
+  output={`
+PING 203.0.113.10 (203.0.113.10) 56(84) bytes of data.
+From 198.51.100.2 icmp_seq=1 Time to live exceeded
+`}
+/>
+
+With a TTL of 2, the second router drops the packet and reports it.
+
+## When it breaks
+
+<Rows
+  label="Common routing failures"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['`Network unreachable`, at once', 'No matching route, often no default route', '`ip route` has no `default` line'],
+    ['One network is unreachable, the rest is fine', 'A more exact route takes the traffic elsewhere: a VPN, Docker, an old static route', '`ip route get <address>` shows an unexpected interface'],
+    ['The request arrives, the client still times out', 'The way back is missing or goes through another firewall', '`tcpdump` on the server shows the SYN and an answer; on the client the answer never appears'],
+    ['A virtual machine loses the internet after its default route was pointed at a firewall', 'The firewall does not forward or does not translate the address, or replies go around it', 'Capture on both sides of the firewall. Check the route table of the return path'],
+    ['`traceroute` shows the same two addresses again and again', 'A routing loop: two routers point at each other', 'The repeating pair in the output. Then look at both route tables'],
+    ['Some connections always fail, others never do', 'One of several equal paths is faulty', 'Many tries with different source ports: `nc -vz -p <port> host 443`. The same ports fail every time'],
+    ['The middle of `mtr` shows loss, the end shows none', 'No fault. That router limits how often it answers', 'Look only at loss that continues to the last line'],
+  ]}
+/>
+
+**A timeout has two directions.** Before you change anything, find out on which one the packet is lost. A capture at both ends takes two minutes and saves hours of guessing.
+
+## Check yourself
+
+<Check q="The table holds 10.0.0.0/8, 10.20.0.0/16 and 0.0.0.0/0. Which line is used for 10.20.5.5, and which for 10.21.5.5?">
+The first uses `10.20.0.0/16`. The second does not fit that line, because the second number differs, so it uses `10.0.0.0/8`.
+</Check>
+
+<Check q="A static route for 10.0.0.0/8 has distance 1. OSPF offers 10.1.0.0/16 with distance 110. Where does a packet to 10.1.1.1 go?">
+Along the OSPF route. The two prefixes are different, so both are in the table, and distance plays no part. For each packet, the longest prefix wins.
+</Check>
+
+<Check q="How does traceroute find the routers on a path?">
+It sends packets with a TTL of 1, then 2, then 3. Each router that lowers the TTL to zero drops the packet and sends back "time exceeded". The source address of that message is the router.
+</Check>
+
+<Check q="You add a second firewall with its own path. New connections now time out, although both firewalls allow the traffic. Why?">
+The request probably goes through one firewall and the reply through the other. The second one never saw the start of the connection, so it drops the reply. Make both directions use the same firewall, or let the two share their connection tables.
+</Check>
+
+<Check q="Why can someone hijack part of a network by announcing a /24, even if the owner announces the /16 around it?">
+Because of longest prefix match. Every router that hears both prefers the more exact `/24` for these addresses. If the owner has signed the origin with RPKI, routers that check it reject the `/24`, as long as the owner has not allowed longer prefixes.
+</Check>

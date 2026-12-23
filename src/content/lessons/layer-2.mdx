@@ -1,0 +1,235 @@
+---
+description: How frames cross a local network. MAC addresses, switches, ARP, VLANs and trunks, spanning tree and link aggregation, with the attacks on each and how to stop them.
+minutes: 18
+checked: 2026-12-23
+keywords: [ethernet, mac address, switch, hub, bridge, arp spoofing, vlan, trunk, '802.1q', stp, lacp, broadcast domain, collision domain, dhcp snooping, bond]
+reading:
+  - title: 'RFC 826: An Ethernet Address Resolution Protocol'
+    url: https://www.rfc-editor.org/rfc/rfc826
+    note: ARP in ten pages, from 1982 and still in force.
+  - title: 'RFC 5227: IPv4 Address Conflict Detection'
+    url: https://www.rfc-editor.org/rfc/rfc5227
+    note: How a machine checks that nobody else has its address, and what gratuitous ARP is for.
+  - title: 'RFC 9542: IEEE 802 Parameters'
+    url: https://www.rfc-editor.org/rfc/rfc9542
+    note: How MAC addresses are built. The addresses in this lesson come from its documentation block.
+  - title: 'RFC 9724: State of Affairs for Randomized and Changing MAC Addresses'
+    url: https://www.rfc-editor.org/rfc/rfc9724
+    note: Why your phone no longer shows the same MAC address everywhere.
+  - title: Ethernet Bridging
+    url: https://docs.kernel.org/networking/bridge.html
+    note: The Linux bridge, which is a switch in software. Covers VLAN filtering and spanning tree.
+  - title: Linux Ethernet Bonding Driver
+    url: https://docs.kernel.org/networking/bonding.html
+    note: How traffic is spread over several cables.
+  - title: Troubleshoot Dynamic ARP Inspection and IP Source Guard
+    url: https://www.cisco.com/c/en/us/support/docs/switches/lan-switch-software/222274-troubleshoot-dynamic-arp-inspection-dai.html
+    note: Vendor document, Cisco.
+---
+
+## In one minute
+
+Layer 2 moves data between machines on the same local network. The unit is the frame, and it is addressed with MAC addresses. A switch learns which MAC address is behind which port by looking at who sends. ARP finds the MAC address that belongs to an IP address, by asking everyone. VLANs cut one physical network into several that cannot hear each other. None of this checks who you are, so anyone on the local network can lie, unless the switch is told to look closer.
+
+## Animation
+
+First, watch a switch go from knowing nothing to knowing everyone. Then let the guest machine lie.
+
+<SceneFigure id="A2" />
+
+## How it works
+
+### The frame
+
+| Part | Size | Purpose |
+| --- | --- | --- |
+| Destination MAC | 6 bytes | Who should take it on this link |
+| Source MAC | 6 bytes | Who sent it. The switch learns from this |
+| VLAN tag | 4 bytes, optional | Which VLAN it belongs to |
+| Type | 2 bytes | What is inside, for example `0x0800` for IPv4 |
+| Payload | 46 to 1500 bytes | The packet |
+| Checksum | 4 bytes | Damaged frames are dropped without a word |
+
+The largest payload is the <Term id="mtu">MTU</Term>. It is 1500 bytes unless someone changed it. Data centres often use jumbo frames of around 9000 bytes. Every device on the link has to agree. If one does not, large frames disappear.
+
+A <Term id="mac">MAC address</Term> is 48 bits long. The first half usually names the maker. It is not burned in for ever. Software can change it, and phones and laptops use random ones to avoid being tracked. So a MAC address is a label, not proof of identity.
+
+### Hub, bridge, switch, router
+
+| Device | Decides by | Sends a frame to | Today |
+| --- | --- | --- | --- |
+| Hub | Nothing | Every port, always | Museum piece |
+| Bridge | MAC address | The side where the address was seen | The word lives on in software: the Linux bridge |
+| <Term id="switch">Switch</Term> | MAC address | One port, if it knows it | A bridge with many ports |
+| <Term id="router">Router</Term> | IP address | The next network | Joins networks, never forwards a broadcast |
+
+Two old terms still help. A **<Term id="collision-domain">collision domain</Term>** is a stretch of cable where two senders would disturb each other. With a hub that was the whole network. On a switch, each port is its own and works in both directions at once, so collisions are history. A **<Term id="broadcast-domain">broadcast domain</Term>** is everyone who hears a broadcast. A switch does not limit it. A VLAN or a router does.
+
+### How a switch decides
+
+1. Note the source address and the port it came from.
+2. Look up the destination address.
+3. Known: send it to that one port. Unknown, or a broadcast: send it to every port except the one it came from.
+
+Sending to all is called flooding. It is normal for the first frame and for silent devices. A lot of it all the time is a sign of trouble.
+
+### ARP: from IP address to MAC address
+
+Your machine knows the IP address of its neighbour or its gateway, and needs a MAC address to build a frame. <Term id="arp">ARP</Term> asks everyone "who has this address?", the owner answers, and the answer is kept for a while.
+
+ARP works only inside one broadcast domain. For a far-away address, your machine asks for the MAC address of the gateway instead. That is why ARP stops at a router: on the other side, nobody needs to know your neighbours.
+
+An announcement that nobody asked for is called <Term id="gratuitous-arp">gratuitous ARP</Term>. It has good uses. After a failover, the new machine announces "this address is now at my MAC", and all neighbours update their tables. If a device ignores the announcement, it keeps sending to the dead machine until its entry expires. IPv6 does the same job with NDP, which the [next lesson](/lessons/ip-addressing/) covers.
+
+### VLANs
+
+A <Term id="vlan">VLAN</Term> is a broadcast domain that you define in the switch settings. The cables stay where they are.
+
+<SceneFigure id="A3" />
+
+- An **access port** belongs to one VLAN. The device behind it sends and receives normal frames.
+- A **<Term id="trunk">trunk</Term>** carries many VLANs between switches, routers and servers. Each frame gets a four-byte 802.1Q tag. Twelve of its bits hold the VLAN number. That allows 4094 VLANs, because 0 and 4095 are reserved.
+- The **native VLAN** is the one that travels over a trunk without a tag. Both ends must agree on it.
+
+**One subnet per VLAN.** This is a habit, not a law, but break it only with a good reason. If two subnets share a VLAN, they hear each other's broadcasts and are not separated. If one subnet spans two VLANs, ARP fails between the halves, because the machines believe they are neighbours and are not.
+
+| VLAN | Subnet | Gateway | Who |
+| --- | --- | --- | --- |
+| 10 | `10.0.10.0/24` | `10.0.10.1` | Office |
+| 20 | `10.0.20.0/24` | `10.0.20.1` | Servers |
+| 30 | `10.0.30.0/24` | `10.0.30.1` | Guests |
+
+Traffic between VLANs has to pass a router or a layer 3 switch. That is the point, because there you can filter it.
+
+### Loops, and why spanning tree exists
+
+A second cable between two switches is good for safety and dangerous for the network. Ethernet frames have no TTL. A broadcast in a loop goes round for ever, and copies multiply until the network stands still. This is a <Term id="broadcast-storm">broadcast storm</Term>.
+
+The <Term id="stp">Spanning Tree Protocol</Term> prevents it. The switches elect a root, keep the best path to it and block the spare links. If a link fails, a blocked one takes over. The original version could take up to 50 seconds. Rapid spanning tree usually needs a few seconds or less.
+
+If you want to use both cables at once, join them into one logical link. The standard protocol for this is <Term id="lacp">LACP</Term>. Linux calls the result a bond. One thing surprises people: a single connection uses only one of the cables, because all its packets must stay in order. Two 10 Gbit/s links carry 20 Gbit/s in total, but not for one file copy.
+
+## For software engineers
+
+**You meet layer 2 in containers.** Docker creates a Linux bridge, which is a switch in software. Each container gets a virtual cable to it. The commands in this lesson work there too.
+
+**Cloud networks only look like layer 2.** The virtual networks of the large providers do not carry broadcasts between machines. Failover tricks that rely on gratuitous ARP usually do not work there. Use the provider's API or a load balancer.
+
+**Duplicate addresses cause strange faults.** If two machines have the same IP address, replies come from whichever answered ARP last. The connection works, then it does not. The test is in the "Try it" section.
+
+**A server on a trunk needs to know about tags.** If a virtual machine host receives tagged frames and has no VLAN interface for them, it drops them without a message.
+
+## For security engineers
+
+Everyone in a broadcast domain can talk to everyone else and claim to be anyone. Keep the domains small and let the switch check the claims.
+
+<Rows
+  label="Attacks on the local network"
+  columns={['Attack', 'Evidence', 'Controls']}
+  rows={[
+    ['ARP spoofing: a machine claims to be the gateway and reads or changes the traffic', 'The gateway has a new MAC address; one MAC address holds two IP addresses; ARP replies without a question', 'Dynamic ARP inspection with DHCP snooping; TLS and SSH everywhere, so that the traffic is useless'],
+    ['A false DHCP server hands out its own address as gateway or DNS server', 'DHCP offers from an address that is not your server', 'DHCP snooping: only trusted ports may answer DHCP'],
+    ['MAC flooding: thousands of false addresses fill the table, and the switch floods everything', 'Many new MAC addresses on one port; the table is full; flooding rises', 'Port security: a limit of MAC addresses per port'],
+    ['VLAN hopping: a machine pretends to be a switch, or adds two tags, to reach another VLAN', 'Trunk negotiation on a port for users; frames with two tags', 'Set user ports to access mode and turn trunk negotiation off; use an unused VLAN as native VLAN on trunks'],
+    ['Taking over spanning tree: a device announces itself as root and pulls traffic through itself', 'A new root bridge; many topology changes', 'BPDU guard on user ports, root guard towards other switches'],
+    ['An unknown device is plugged into a socket', 'A new MAC address in an office where nobody is expected', '802.1X: a device has to log in before the port opens; switch off unused ports'],
+  ]}
+/>
+
+**A VLAN is a fence, not a wall.** It keeps honest traffic apart. Its strength depends on correct settings on every switch and on the rules in the router between the VLANs. If that router allows everything, the VLANs only make the network tidier.
+
+**Fixed addresses need care.** Dynamic ARP inspection learns from DHCP. Printers, servers and routers with fixed addresses are not on its list. Add them by hand before you turn it on, or you will cut them off.
+
+## Try it
+
+The output comes from a private test network, run on 2026-12-23. The commands are for Linux.
+
+### Look at your neighbours
+
+<Terminal
+  command="ip neigh"
+  os="Linux. On macOS and Windows use: arp -a"
+  output={`
+192.168.1.99 dev eth0 INCOMPLETE
+192.168.1.1 dev eth0 lladdr 00:00:5e:00:53:01 REACHABLE
+`}
+/>
+
+This is the ARP table. `REACHABLE` means recently confirmed. `STALE` means older, but still used, and is not an error. `INCOMPLETE` means that a question went out and nobody has answered. Here the address `192.168.1.99` does not exist.
+
+### Watch ARP happen
+
+Remove one entry so that your machine has to ask again, then ping the gateway.
+
+<Terminal
+  command="sudo tcpdump -eni eth0 arp"
+  output={`
+00:00:5e:00:53:0a > ff:ff:ff:ff:ff:ff, ethertype ARP (0x0806), length 42: Request who-has 192.168.1.1 tell 192.168.1.20, length 28
+00:00:5e:00:53:01 > 00:00:5e:00:53:0a, ethertype ARP (0x0806), length 42: Reply 192.168.1.1 is-at 00:00:5e:00:53:01, length 28
+`}
+/>
+
+The question goes to `ff:ff:ff:ff:ff:ff`, which is everyone. The answer goes to one machine. To trigger it, run `sudo ip neigh flush dev eth0` in a second window. That is safe: the table fills again by itself.
+
+### Is somebody else using my address?
+
+<Terminal
+  command="sudo arping -D -c 2 -I eth0 192.168.1.30"
+  output={`
+ARPING 192.168.1.30 from 0.0.0.0 eth0
+Unicast reply from 192.168.1.30 [00:00:5E:00:53:0B]  0.543ms
+Sent 1 probes (1 broadcast(s))
+Received 1 response(s)
+`}
+/>
+
+`-D` looks for duplicates. If you get an answer for an address that should be free, it is taken. Run it from a machine that does not have the address itself.
+
+### See the tag on a trunk
+
+<Terminal
+  command="sudo tcpdump -eni eth0 vlan"
+  output={`
+00:00:5e:00:53:11 > ff:ff:ff:ff:ff:ff, ethertype 802.1Q (0x8100), length 46: vlan 10, p 0, ethertype ARP (0x0806), Request who-has 10.0.10.12 tell 10.0.10.11, length 28
+`}
+/>
+
+`802.1Q` and `vlan 10` are the tag. The frame is 46 bytes long. The same frame on the access port has 42. The difference is the four bytes of the tag. On an access port this command shows nothing, and that is correct.
+
+## When it breaks
+
+<Rows
+  label="Common failures on the local network"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['One machine cannot reach its gateway, others can', 'Its port is in the wrong VLAN', '`ip neigh` shows the gateway as `FAILED`. Then on the switch: `bridge vlan show` (Linux) or `show vlan brief` (Cisco)'],
+    ['Two machines in one subnet cannot reach each other, but both reach the gateway', 'The switch or Wi-Fi keeps clients apart (client isolation, private VLAN), or a host firewall', '`arping` to the other machine gets no answer, while the gateway answers'],
+    ['A connection works and fails in turns', 'Two machines with the same IP address', '`sudo arping -I eth0 192.168.1.30` shows two different MAC addresses'],
+    ['The whole network is slow and all lights blink', 'A loop, and a broadcast storm', '`sudo tcpdump -ni eth0 broadcast` shows the same frames without end. Unplug the last cable that was added'],
+    ['A short outage after each failover', 'Neighbours keep the MAC address of the old machine', '`ip neigh` on a neighbour still shows the old MAC address'],
+    ['Small packets pass, large ones do not', 'One device on the path has a smaller MTU', '`ping -M do -s 1472 192.168.1.1` fails, `-s 1400` works'],
+    ['A bond of two links is no faster than one', 'One connection uses one link only', 'Run the test with several connections: `iperf3 -c host -P 8`'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="A switch receives a frame for a MAC address that is not in its table. What does it do?">
+It sends the frame out of every port in that VLAN except the one it came from. The owner answers, and the switch learns the port from that answer.
+</Check>
+
+<Check q="Your laptop sends a packet to 203.0.113.10. For which address does it send an ARP request?">
+For the address of its default gateway. The destination is not on the local network, so its MAC address would be of no use. If the gateway is already in the ARP table, nothing is asked at all.
+</Check>
+
+<Check q="Does putting the guests into their own VLAN keep them away from your servers?">
+Only if the router or firewall between the VLANs blocks them. The VLAN forces the traffic to go through that point. It does not filter anything itself.
+</Check>
+
+<Check q="You see one MAC address next to two IP addresses in an ARP table. Is that always an attack?">
+No. A server can have several addresses, and a router may answer for others. It is suspicious if one of the two is your gateway and the MAC address changed recently. Compare it with the real MAC address of the router.
+</Check>
+
+<Check q="Why can a loop bring down an Ethernet network but not an IP network?">
+IP packets have a TTL that falls at every router, so they die sooner or later. Ethernet frames have no such counter. Spanning tree has to prevent the loop.
+</Check>
