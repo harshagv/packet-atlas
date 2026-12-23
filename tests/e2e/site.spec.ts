@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { noSidewaysScroll, openScene, watchErrors } from './helpers';
 
-const WRITTEN = ['web-request', 'layers', 'layer-2', 'ip-addressing', 'routing', 'tcp', 'udp-quic', 'dns', 'http', 'certificates', 'tls', 'ssh', 'load-balancing', 'nat', 'browser-security'];
+const WRITTEN = ['web-request', 'layers', 'layer-2', 'ip-addressing', 'routing', 'tcp', 'udp-quic', 'dns', 'http', 'certificates', 'tls', 'ssh', 'load-balancing', 'nat', 'browser-security', 'firewalls', 'ddos', 'vpn-wan', 'zero-trust', 'email-security', 'linux-networking', 'kubernetes'];
 const PAGES = ['', ...WRITTEN.map((slug) => `lessons/${slug}/`), 'glossary/'];
 
 for (const path of PAGES) {

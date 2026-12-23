@@ -17,7 +17,7 @@ for (const theme of ['light', 'dark']) {
       await page.addInitScript((t) => localStorage.setItem('pa:theme', t), theme);
     });
 
-    for (const path of ['', ...['web-request', 'layers', 'layer-2', 'ip-addressing', 'routing', 'tcp', 'udp-quic', 'dns', 'http', 'certificates', 'tls', 'ssh', 'load-balancing', 'nat', 'browser-security'].map((slug) => `lessons/${slug}/`), 'glossary/', 'nothing/']) {
+    for (const path of ['', ...['web-request', 'layers', 'layer-2', 'ip-addressing', 'routing', 'tcp', 'udp-quic', 'dns', 'http', 'certificates', 'tls', 'ssh', 'load-balancing', 'nat', 'browser-security', 'firewalls', 'ddos', 'vpn-wan', 'zero-trust', 'email-security', 'linux-networking', 'kubernetes'].map((slug) => `lessons/${slug}/`), 'glossary/', 'nothing/']) {
       test(`"/${path}" has no serious problems`, async ({ page }) => {
         await page.goto(path);
         await audit(page);

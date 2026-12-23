@@ -71,6 +71,16 @@ test('clicking a packet opens its headers, with what changed', async ({ page }) 
   await expect(inspector.locator('.field.changed .was')).toContainText('64');
 });
 
+test('the inspector shows what a tunnel has put around a packet', async ({ page }) => {
+  const scene = await openScene(page, 'lessons/linux-networking/#a23.vxlan.works.wrap');
+  await scene.locator('svg.stage:visible .packet').first().click();
+  const inspector = scene.getByRole('region', { name: 'Packet inspector' });
+  await expect(inspector).toContainText('Wrapped in');
+  await expect(inspector).toContainText('VXLAN');
+  await expect(inspector).toContainText('192.168.2.10');
+  await expect(inspector).toContainText('10.0.0.12');
+});
+
 test('a step can be linked and the link opens it', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const scene = await openScene(page, 'lessons/dns/#a9.lookup.nxdomain.no-such-name');

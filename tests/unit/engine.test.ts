@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { describeStep } from '~/engine/describe';
+import { amount, servedShare } from '~/engine/stages/GaugesStage';
+import { sizeOf } from '~/engine/stages/WrapStage';
 import { applyPatch, changedFields, sampleAt, stateAt } from '~/engine/state';
-import type { Scene, Track } from '~/engine/types';
+import type { GaugesStage, PacketState, Scene, Track } from '~/engine/types';
 import { validateScene } from '~/engine/validate';
 import { A9 } from '~/scenes/A9-dns-resolution';
+import { A19 } from '~/scenes/A19-ddos';
+import { A23 } from '~/scenes/A23-namespaces';
 
 describe('applyPatch', () => {
   // Examples from RFC 7396, appendix A.
@@ -58,9 +63,51 @@ describe('changedFields', () => {
   });
 });
 
+describe('gauges', () => {
+  const stage = A19.views[0].stage as GaugesStage;
+  const [link, table, workers] = stage.gauges.map((g) => g.id) as [string, string, string];
+  const [first, second, third] = stage.gauges.map((g) => g.limit) as [number, number, number];
+  const share = (...attack: [number, number, number]): number =>
+    servedShare(stage, {
+      ...stateAt(A19.views[0].tracks[0], 0),
+      loads: { [link]: { users: 0, attack: attack[0] }, [table]: { users: 0, attack: attack[1] }, [workers]: { users: 0, attack: attack[2] } },
+    });
+
+  it('serves everybody while nothing is full', () => {
+    expect(share(first, second, third)).toBe(1);
+  });
+
+  it('lets the fullest gauge decide', () => {
+    expect(share(first * 2, second, 0)).toBe(0.5);
+    expect(share(first * 2, second * 4, 0)).toBe(0.25);
+  });
+
+  it('writes large numbers with commas', () => {
+    expect([0, 90, 2.34, 8000, 908000, 1234567].map(amount)).toEqual(['0', '90', '2.3', '8,000', '908,000', '1,234,567']);
+  });
+});
+
+describe('wrapped packets', () => {
+  const view = A23.views[1];
+  const track = view?.tracks[0];
+  const packet = (step: number): PacketState => Object.values(track ? stateAt(track, step).packets : {})[0] as PacketState;
+
+  it('counts the wrapper, but not an Ethernet header on the outside', () => {
+    expect(sizeOf(packet(0))).toBe(1450);
+    expect(sizeOf(packet(1))).toBe(1500);
+  });
+
+  it('are described with their wrapper first', () => {
+    const text = view && track ? describeStep(view, track, 1) : '';
+    expect(text.indexOf('VXLAN')).toBeGreaterThan(0);
+    expect(text.indexOf('VXLAN')).toBeLessThan(text.indexOf('TCP'));
+    expect(text).toContain('1500 bytes');
+  });
+});
+
 describe('validateScene', () => {
-  const broken = (change: (scene: Scene) => void): string[] => {
-    const copy = structuredClone(A9);
+  const broken = (change: (scene: Scene) => void, scene: Scene = A9): string[] => {
+    const copy = structuredClone(scene);
     change(copy);
     return validateScene(copy);
   };
@@ -81,5 +128,32 @@ describe('validateScene', () => {
         if (first && second) second.id = first.id;
       }),
     ).not.toEqual([]);
+  });
+
+  it('notices two broken cases with one name', () => {
+    expect(
+      broken((s) => {
+        for (const view of s.views) for (const track of view.tracks) track.label = 'Same';
+      }, A23).join(),
+    ).toContain('two cases called "Same"');
+  });
+
+  it('notices a gauge without a load', () => {
+    expect(
+      broken((s) => {
+        const set = s.views[0].tracks[0].steps[0]?.set;
+        if (set?.loads) set.loads = Object.fromEntries(Object.entries(set.loads).slice(1));
+      }, A19).join(),
+    ).toContain('has no load');
+  });
+
+  it('notices a header without a size, and a packet at an unknown stop', () => {
+    const problems = broken((s) => {
+      const packet = s.views[1]?.tracks[0].steps[0]?.set?.packets?.['v'];
+      if (packet) packet.at = 'nowhere';
+      if (packet?.headers?.l4) delete packet.headers.l4.bytes;
+    }, A23).join();
+    expect(problems).toContain('unknown stop');
+    expect(problems).toContain('has no size');
   });
 });
