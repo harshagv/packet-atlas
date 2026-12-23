@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { describeStep } from '~/engine/describe';
 import { amount, servedShare } from '~/engine/stages/GaugesStage';
+import { phasesOf, seconds, ticksFor } from '~/engine/stages/WaterfallStage';
 import { sizeOf } from '~/engine/stages/WrapStage';
 import { applyPatch, changedFields, sampleAt, stateAt } from '~/engine/state';
-import type { GaugesStage, PacketState, Scene, Track } from '~/engine/types';
+import type { GaugesStage, PacketState, Scene, SceneState, Track } from '~/engine/types';
 import { validateScene } from '~/engine/validate';
 import { A9 } from '~/scenes/A9-dns-resolution';
 import { A19 } from '~/scenes/A19-ddos';
 import { A23 } from '~/scenes/A23-namespaces';
+import { A26 } from '~/scenes/A26-waterfall';
 
 describe('applyPatch', () => {
   // Examples from RFC 7396, appendix A.
@@ -102,6 +104,47 @@ describe('wrapped packets', () => {
     expect(text.indexOf('VXLAN')).toBeGreaterThan(0);
     expect(text.indexOf('VXLAN')).toBeLessThan(text.indexOf('TCP'));
     expect(text).toContain('1500 bytes');
+  });
+});
+
+describe('the waterfall', () => {
+  const view = A26.views[0];
+  if (view?.stage.kind !== 'waterfall') throw new Error('A26 has changed');
+  const { stage } = view;
+  const [track] = view.tracks;
+  const at = (...times: [string, number, number?][]): SceneState => ({
+    ...stateAt(track, 0),
+    timers: Object.fromEntries(times.map(([id, end, trip]) => [id, trip === undefined ? { at: end } : { at: end, trip }])),
+  });
+
+  it('begins each step where the one before it ended', () => {
+    expect(phasesOf(stage, at(['dns', 20, 12], ['tcp', 32], ['tls', 50])).map((p) => [p.id, p.from, p.to, p.trip])).toEqual([
+      ['dns', 0, 20, 12],
+      ['tcp', 20, 32, 0],
+      ['tls', 32, 50, 0],
+    ]);
+  });
+
+  it('has round numbers on the axis and seven at most', () => {
+    expect(ticksFor(125)).toEqual([0, 25, 50, 75, 100, 125]);
+    expect(ticksFor(954)).toEqual([0, 200, 400, 600, 800]);
+    for (const max of [3, 47, 124, 1982, 5139, 60_000]) expect(ticksFor(max).length).toBeLessThanOrEqual(7);
+  });
+
+  it('writes times the way curl does', () => {
+    expect(seconds(13)).toBe('0.013');
+    expect(seconds(5022)).toBe('5.022');
+  });
+
+  it('finds gaps, wrong order, unknown timers and round trips that are too long', () => {
+    const problems = (timers: SceneState['timers']): string => validateScene({
+      ...A26,
+      views: [{ ...view, tracks: [{ ...track, steps: track.steps.map((s, i) => ({ ...s, set: i === 0 ? { ...s.set, timers } : {} })) }] }],
+    }).join('\n');
+    expect(problems({ dns: { at: 10 }, tls: { at: 20 } })).toContain('a step of the waterfall is missing');
+    expect(problems({ dns: { at: 10 }, tcp: { at: 5 } })).toContain('ends before it begins');
+    expect(problems({ dns: { at: 10, trip: 12 } })).toContain('longer than the step');
+    expect(problems({ smtp: { at: 10 } })).toContain('unknown timer "smtp"');
   });
 });
 

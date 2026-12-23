@@ -184,6 +184,15 @@ export interface LoadState {
   shield?: boolean;
 }
 
+/** One line of `curl -w` in a waterfall stage. */
+export interface TimerState {
+  /** Milliseconds from the start of the request to the end of this step. */
+  at: number;
+  /** The part of the step that is one round trip through the network. */
+  trip?: number;
+  tone?: 'bad';
+}
+
 export interface SceneState {
   /** Simulated seconds since the scene began. */
   clock: number;
@@ -200,6 +209,7 @@ export interface SceneState {
   flags: Record<string, FlagState>;
   chunks: Record<string, ChunkState>;
   loads: Record<string, LoadState>;
+  timers: Record<string, TimerState>;
 }
 
 /**
@@ -328,7 +338,14 @@ export interface WrapStage {
   mtu: number;
 }
 
-export type Stage = LayersStage | MapStage | SequenceStage | BitsStage | PlotStage | StreamsStage | GaugesStage | WrapStage;
+/** The steps of one request, one below the other, on one line of time. */
+export interface WaterfallStage {
+  kind: 'waterfall';
+  /** In the order in which they happen. Each begins where the one before it ends. */
+  phases: { id: string; name: string; timer: string; layer: LayerId }[];
+}
+
+export type Stage = LayersStage | MapStage | SequenceStage | BitsStage | PlotStage | StreamsStage | GaugesStage | WrapStage | WaterfallStage;
 
 /* ------------------------------------------------------------------ scene */
 

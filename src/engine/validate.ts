@@ -1,5 +1,6 @@
 import { parseAddress, parseCidr } from '../lib/cidr';
 import { stateAt } from './state';
+import { phasesOf } from './stages/WaterfallStage';
 import type { Headers, Scene, SceneState, Stage, Track, View } from './types';
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -104,6 +105,16 @@ function checkState(where: string, view: View, track: Track, state: SceneState, 
     for (const [id, p] of packets) {
       if (!stops.has(p.at)) say(`${where}: packet "${id}" is at unknown stop "${p.at}"`);
       for (const h of [...Object.values(p.outer ?? {}), ...Object.values(p.headers)]) if (h.bytes === undefined) say(`${where}: ${h.name} has no size`);
+    }
+  }
+  if (stage.kind === 'waterfall') {
+    const known = stage.phases.map((p) => p.id);
+    const seen = known.map((id) => id in state.timers);
+    for (const id of Object.keys(state.timers)) if (!known.includes(id)) say(`${where}: unknown timer "${id}"`);
+    if (seen.indexOf(false) !== -1 && seen.lastIndexOf(true) > seen.indexOf(false)) say(`${where}: a step of the waterfall is missing`);
+    for (const p of phasesOf(stage, state)) {
+      if (p.to <= p.from) say(`${where}: "${p.id}" ends before it begins`);
+      if (p.trip > p.to - p.from) say(`${where}: the round trip in "${p.id}" is longer than the step`);
     }
   }
   for (const [id, carrier] of [...packets, ...messages]) checkHeaders(`${where}, ${id}`, carrier.headers, say);

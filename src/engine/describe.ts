@@ -3,6 +3,7 @@ import { LAYERS } from './layers';
 import { stateAt } from './state';
 import { blockFacts, verdict } from './stages/BitsStage';
 import { amount, servedShare, usedShare } from './stages/GaugesStage';
+import { phasesOf, seconds } from './stages/WaterfallStage';
 import { sizeOf } from './stages/WrapStage';
 import { LAYER_IDS, type Headers, type SceneState, type Track, type View } from './types';
 
@@ -117,6 +118,14 @@ export function describeStep(view: View, track: Track, index: number): string {
     for (const packet of Object.values(state.packets)) {
       const wrapper = packet.outer ? `${describeHeaders(packet.outer)}, then ` : '';
       out.push(`${packet.name} at: ${names.get(packet.at) ?? packet.at}, ${sizeOf(packet)} bytes${packet.status === 'dropped' ? ', dropped' : ''}. From the outside in: ${wrapper}${describeHeaders(packet.headers)}.`);
+    }
+  }
+
+  if (view.stage.kind === 'waterfall') {
+    for (const phase of phasesOf(view.stage, state)) {
+      if (before?.timers[phase.id]) continue;
+      const trip = phase.trip > 0 ? `, of which ${amount(phase.trip)} ms are one round trip` : '';
+      out.push(`${phase.name}: ${amount(phase.to - phase.from)} ms${trip}. curl prints ${phase.timer} ${seconds(phase.to)}.`);
     }
   }
 

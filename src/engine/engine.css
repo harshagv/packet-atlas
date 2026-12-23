@@ -1013,6 +1013,82 @@
   font-size: 12.5px;
 }
 
+/* Waterfall: where the time of one request went */
+
+.stage .fall-head,
+.stage .fall-head text,
+.stage .fall-key text {
+  font-size: 13px;
+  fill: var(--ink-2);
+}
+
+.fall-row {
+  fill: var(--sunk);
+}
+
+.stage .fall-name {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.stage .fall-length {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.stage .fall-timer,
+.stage .fall-value {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-stretch: normal;
+  fill: var(--ink-2);
+}
+
+.stage .fall.on .fall-value {
+  font-weight: 700;
+  fill: var(--ink);
+}
+
+.fall-rest {
+  fill: var(--c);
+}
+
+.fall-trip {
+  fill: color-mix(in srgb, var(--c) 22%, var(--paper));
+}
+
+.fall-drop {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+}
+
+.stage .fall.ahead .fall-name,
+.stage .fall.ahead .fall-timer {
+  fill: var(--ink-3);
+}
+
+.fall.bad .fall-rest {
+  fill: var(--bad);
+}
+
+.stage .fall.bad .fall-length {
+  fill: var(--bad);
+}
+
+.stage-narrow .fall-name,
+.stage-narrow .fall-length {
+  font-size: 14.5px;
+}
+
+.stage-narrow .fall-timer,
+.stage-narrow .fall-value,
+.stage-narrow .fall-key text,
+.stage-narrow.waterfall .fall-head {
+  font-size: 12px;
+}
+
 /* Wrap: one packet, header by header */
 
 .wrap-lead {
