@@ -12,9 +12,9 @@ A step has a title, a caption, and `set`: the changes it makes to the state. The
 
 ## Add one in five steps
 
-1. Create `src/scenes/A18-firewalls.ts` and export a `Scene`. Copy the shape of a finished scene that uses the same stage (see below). The [types](../src/engine/types.ts) explain each field. [shared.ts](../src/scenes/shared.ts) has helpers for headers and safe MAC addresses.
+1. Create `src/scenes/A99-my-topic.ts` and export a `Scene`. Copy the shape of a finished scene that uses the same stage (see below). The [types](../src/engine/types.ts) explain each field. [shared.ts](../src/scenes/shared.ts) has helpers for headers and safe MAC addresses.
 2. Add it to [src/scenes/index.ts](../src/scenes/index.ts).
-3. Put `<SceneFigure id="A18" />` in the lesson.
+3. Put `<SceneFigure id="A99" />` in the lesson.
 4. Run `npm run test:unit`. Every scene in the index is tested without more work from you.
 5. Run `npm run dev`. Look at every step at 390 px and at 1440 px, in both themes.
 
@@ -35,12 +35,14 @@ A step has a title, a caption, and `set`: the changes it makes to the state. The
 
 | Stage | Use it for | Example |
 | --- | --- | --- |
-| `layers` | One packet that gains, loses or changes headers as it passes devices | A1, one packet |
-| `map` | Things in places, links between them, tables that fill up | A2, A9 |
+| `layers` | One packet that gains, loses or changes headers as it passes devices | A1, one packet; A18 |
+| `map` | Things in places, links between them, tables that fill up | A2, A9, A25 |
 | `sequence` | Who sends what to whom, over time | A1, full timeline; A6, one connection |
 | `bits` | The 32 bits of an address, as a block or against a route table | A4, A5 |
 | `plot` | One value over time | A7 |
 | `streams` | The same packets in several panels, to compare who waits | A8 |
+| `gauges` | Several limits side by side, and which one is full | A19 |
+| `wrap` | One packet drawn large, with every header and its size, on its way through a tunnel | A20; A23, between hosts |
 
 Positions are given twice, as `{ wide, narrow }`. The wide drawing is used when the stage has at least 840 px. The narrow one is a layout of its own, about 358 units across. It is not a smaller copy.
 
@@ -53,6 +55,10 @@ Positions are given twice, as `{ wide, narrow }`. The wide drawing is used when 
 - **A line across all lanes (`sequence`).** A mark with `rule: true` says that something holds for everybody from that moment, such as "Encrypted from here on".
 - **Short stories (`sequence`).** A track can set its own `rows`, so that a case with three messages does not leave an empty drawing.
 - **A prefix the reader can move (`bits`).** `adjustable: true` adds a slider and a handle on the drawing. The steps stay as they are.
+- **A packet inside a packet.** `headers` is the original packet. `outer` holds the headers that a tunnel has put around it. Remove them with `outer: null`. The inspector and the text version then say "Wrapped in". In `map`, the packet gets a second ring.
+- **Sizes (`wrap`).** Every header needs `bytes`. The bar adds them up and compares them with `mtu`. An Ethernet header on the very outside is not counted, because an MTU does not count it either. Show exactly one packet.
+- **Loads (`gauges`).** `loads` gives each gauge its `users`, its `attack`, and `shield: true` when the defence is on. The engine works out how many users still get an answer: the fullest gauge decides. Say in the caption that the numbers are invented.
+- **Names of cases.** All "Break it" cases of a scene stand in one row, whichever view they belong to. Give each its own name. A test checks this.
 - **Curves (`plot`).** Compute the points in the scene file with a small function, and say in the caption that the numbers are simplified. One axis each way, never two.
 
 If none of these fits, add a new stage in `src/engine/stages`. That is a change to the engine, so discuss it first.

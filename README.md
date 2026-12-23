@@ -4,7 +4,7 @@ Networking explained one packet at a time, for software engineers and security e
 
 Site: https://packet-atlas.harshagv.me (not live yet)
 
-**Status:** 15 of 23 lessons are finished.
+**Status:** 22 of 23 lessons are finished.
 
 1. [Journey of a web request](src/content/lessons/web-request.mdx)
 2. [Models and encapsulation](src/content/lessons/layers.mdx)
@@ -21,6 +21,15 @@ Site: https://packet-atlas.harshagv.me (not live yet)
 13. [Proxies, load balancers and CDN](src/content/lessons/load-balancing.mdx)
 14. [NAT](src/content/lessons/nat.mdx)
 15. [Web security in the browser](src/content/lessons/browser-security.mdx)
+16. [Firewalls](src/content/lessons/firewalls.mdx)
+17. [DDoS](src/content/lessons/ddos.mdx)
+18. [VPN and enterprise WAN](src/content/lessons/vpn-wan.mdx)
+19. [Zero Trust access](src/content/lessons/zero-trust.mdx)
+20. [Email security](src/content/lessons/email-security.mdx)
+21. [Linux networking and overlays](src/content/lessons/linux-networking.mdx), with labs for [namespaces](labs/netns/README.md) and [VLANs](labs/vlan/README.md)
+22. [Kubernetes networking](src/content/lessons/kubernetes.mdx), with a [lab](labs/kind/README.md)
+
+Lesson 23, on performance and troubleshooting, comes next.
 
 ## Run it
 

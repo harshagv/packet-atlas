@@ -10,7 +10,7 @@ Read on 2026-12-22 and 2026-12-23.
 - **Partly read**: only part of it could be reached. The note says which part.
 - **Unavailable**: it could not be opened. Its content was not guessed.
 
-"Lesson" is the one lesson that absorbs the source. Lessons 1 to 15 exist. The others say where the material will go.
+"Lesson" is the one lesson that absorbs the source. Lessons 1 to 22 exist. Lesson 23 comes last.
 
 ## Main notes
 
@@ -19,7 +19,7 @@ Read on 2026-12-22 and 2026-12-23.
 | `_sources/networking-guide.txt` | Unavailable | All | The folder `_sources/` was not on the machine, and no file with this name was found. Looked for again on 2026-12-23. |
 | `_sources/security-topics.txt` | Unavailable | 16 to 20 | Same. |
 
-These two are the main sources, so this matters. Until they arrive, lessons follow the "must cover" lists in the brief. When they do, this file gets a section-by-section map, and lessons 1 to 15 are checked against them.
+These two are the main sources, so this matters. Until they arrive, lessons follow the "must cover" lists in the brief. When they do, this file gets a section-by-section map, and lessons 1 to 22 are checked against them.
 
 **Open gap: the CIDR examples.** The brief asks for the worked examples in the notes to be tested. Lesson 4 and `tests/unit/cidr.test.ts` use examples of our own instead. Add the ones from the notes when they arrive.
 
@@ -32,7 +32,7 @@ These two are the main sources, so this matters. Until they arrive, lessons foll
 | [AWS Mobile Blog: type a URL](https://aws.amazon.com/blogs/mobile/what-happens-when-you-type-a-url-into-your-browser/) | Partly read | 1 | The last part, on the response and rendering, was cut off. Says TCP finds the server. IP does. |
 | Instagram post DcQqJjpyN3C | Unavailable | 1 | The brief says it cannot be opened. A1 is an original drawing. |
 | [AWS: web server vs application server](https://aws.amazon.com/compare/the-difference-between-web-server-and-application-server/) | Read | 9 | Contradicts itself on whether the two are the same. Lesson 9 links to it and says so. |
-| Computer Networking Fundamentals (course named in the notes) | Partly read | 3, 21 | Probably [this iximiuz Labs course](https://labs.iximiuz.com/courses/computer-networking-fundamentals). Only its landing page is open. Please confirm. Lesson 3 was written without it. |
+| Computer Networking Fundamentals (course named in the notes) | Partly read | 3, 21 | Probably [this iximiuz Labs course](https://labs.iximiuz.com/courses/computer-networking-fundamentals). Only its landing page is open. Please confirm. Lessons 3 and 21 were written without its content. Lesson 21 links to it. |
 | Cloudflare: internet protocol | Unavailable | 4 | Taught from RFC 4632, RFC 1918 and RFC 4291. See the note on Cloudflare below. |
 | [AWS: what is CIDR](https://aws.amazon.com/what-is/cidr/) | Read | 4 | Its /23 example is wrong: a /23 is two /24 networks. Leaves out /31 and reserved addresses. Lesson 4 links to it and says so. |
 | [Amazon Route 53 guide](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/welcome-dns-service.html) | Read | 8 | Good walk from root to authoritative. Does not say that the cache is checked first. |
@@ -47,14 +47,14 @@ These two are the main sources, so this matters. Until they arrive, lessons foll
 | LinkedIn: Alex Xu on HTTPS (6927644079627382784) | Partly read | 11 | "Binary code" and RSA key transport. |
 | [ByteByteGo EP124: SSH](https://blog.bytebytego.com/p/ep124-how-does-ssh-work) | Read | 12 | Three layers only. No key exchange or host key check, so those come from RFC 4251 to 4254. |
 | Cloudflare: CDN benefits, static and dynamic caching (2 pages) | Unavailable | 13 | Taught from RFC 9111 and RFC 5861. |
-| [Palo Alto: layer 3 vs layer 7 firewall](https://www.paloaltonetworks.com/cyberpedia/layer-3-vs-layer-7-firewall) | Partly read | 16 | Says layer 3 firewalls filter ports. Ports are layer 4. Nothing on stateful filtering. |
-| Cloudflare: application layer DDoS | Unavailable | 17 | |
-| Cloudflare: IPsec vs SSL VPN, leaving MPLS, network modernisation (3 pages) | Unavailable | 18 | |
-| Cloudflare: Zero Trust, SDP, browser isolation (3 pages) | Unavailable | 19 | |
-| Cloudflare: DMARC/DKIM/SPF, attachments, phishing, spam (4 pages) | Unavailable | 20 | |
-| [aiengineer.net: pod networking from scratch](https://aiengineer.net/tech/kubernetes/kubernetes-pod-networking-from-scratch) | Partly read | 21, 22 | Useful order: namespace, veth, bridge, tunnel. kube-proxy part covers only iptables and IPVS. |
-| [freeCodeCamp: Kubernetes networking](https://www.freecodecamp.org/news/kubernetes-networking-tutorial-for-developers) | Partly read | 22 | Ingress NGINX as the default, Endpoints instead of EndpointSlices, a NetworkPolicy without DNS egress. |
-| ITNext: Kubernetes networking maze | Unavailable | 22 | HTTP 403 to automated reading. |
+| [Palo Alto: layer 3 vs layer 7 firewall](https://www.paloaltonetworks.com/cyberpedia/layer-3-vs-layer-7-firewall) | Partly read | 16 | Says layer 3 firewalls filter ports. Ports are layer 4. Nothing on stateful filtering. Lesson 16 links to it and says so. |
+| Cloudflare: application layer DDoS | Unavailable | 17 | Taught from RFC 4732, RFC 4987, and pages by CISA and Google. |
+| Cloudflare: IPsec vs SSL VPN, leaving MPLS, network modernisation (3 pages) | Unavailable | 18 | Taught from RFC 4301, 4303, 4364, 4459 and 7296, and a tunnel in a test network. |
+| Cloudflare: Zero Trust, SDP, browser isolation (3 pages) | Unavailable | 19 | Taught from NIST SP 800-207, NCSC, CISA and the SDP specification of the Cloud Security Alliance. |
+| Cloudflare: DMARC/DKIM/SPF, attachments, phishing, spam (4 pages) | Unavailable | 20 | Taught from RFC 9989, 7208, 6376 and 7960, and sender rules of Google and Microsoft. |
+| [aiengineer.net: pod networking from scratch](https://aiengineer.net/tech/kubernetes/kubernetes-pod-networking-from-scratch) | Partly read | 21, 22 | Useful order: namespace, veth, bridge, tunnel. kube-proxy part covers only iptables and IPVS. Lessons 21 and 22 link to it. |
+| [freeCodeCamp: Kubernetes networking](https://www.freecodecamp.org/news/kubernetes-networking-tutorial-for-developers) | Partly read | 22 | Ingress NGINX as the default, Endpoints instead of EndpointSlices, a NetworkPolicy without DNS egress. Lesson 22 links to it and names the first two. |
+| ITNext: Kubernetes networking maze | Unavailable | 22 | HTTP 403 to automated reading. Taught from kubernetes.io. |
 
 **Cloudflare.** All 20 listed pages refused automated reading with HTTP 403. The block was respected. The topics are covered from RFCs and other primary sources, and the pages can still be linked for readers. To have them checked for coverage, paste their text into `_sources/`.
 
@@ -77,7 +77,7 @@ These two are the main sources, so this matters. Until they arrive, lessons foll
 | Layers and encapsulation | how-web-works | Lesson 2. Lesson 1 shows it on one request. |
 | Subnets and CIDR | AWS: what is CIDR, notes | Lesson 4. Lesson 5 uses it for longest prefix match. |
 | TCP handshake | how-web-works, AWS blog | Lesson 6. Lesson 1 names it only. |
-| MTU and MSS | notes | Lesson 2 for the idea. Lesson 18 for VPN tunnels. |
+| MTU and MSS | notes | Lesson 2 for the idea. Lesson 18 for VPN tunnels and black holes. Lesson 21 for the size of a VXLAN. |
 | Head-of-line blocking | none | Lesson 7. Lesson 9 reuses the animation. |
 | Certificates and the chain of trust | Cloudflare, TutorialsTeacher, DevOpsCube | Lesson 10. Lesson 11 uses the result. |
 | Cookies | how-web-works | Lesson 9 for how they work. Lesson 15 for the flags. |
@@ -86,6 +86,14 @@ These two are the main sources, so this matters. Until they arrive, lessons foll
 | CDN and caching | Cloudflare (2 pages, unavailable) | Lesson 13 |
 | CORS and CSP | dev.to | Lesson 15 |
 | DNS poisoning and private DNS | Cloudflare (2 pages, unavailable) | Lesson 8 |
+| Stateful filtering | Palo Alto, notes | Lesson 16. Lesson 14 has the same table for NAT. |
+| SYN flood | notes | Lesson 6 for the handshake. Lesson 17 for the attack among others. |
+| Amplification | notes | Lesson 17. Lessons 7 and 8 mention it. |
+| VPN and Zero Trust | Cloudflare (6 pages, unavailable) | Lesson 18 for tunnels. Lesson 19 for access. |
+| SPF, DKIM and DMARC | Cloudflare (4 pages, unavailable) | Lesson 20 |
+| VLAN | course, notes | Lesson 3 for the idea. Lesson 21 next to VXLAN, with a lab. |
+| Namespaces, veth and bridges | aiengineer.net, course | Lesson 21 |
+| Service mesh and mTLS | notes | Lesson 11 for mTLS. Lesson 22 for the mesh. |
 | Pod networking | aiengineer.net, freeCodeCamp, ITNext | Lesson 22, built on lesson 21. |
 
 ## Images lost from the notes

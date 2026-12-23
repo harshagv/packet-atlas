@@ -54,6 +54,17 @@ Claims in the sources that are wrong, out of date or easy to misread, and what t
 | One address allows 65,535 connections through NAT | That limit is per destination | [AWS NAT gateway](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html), and seen in the test network |
 | NAT is a firewall | Dropping unknown packets is a side effect | [RFC 4787](https://www.rfc-editor.org/rfc/rfc4787) section 5 separates filtering from mapping |
 
+| DMARC is RFC 7489, and `pct=10` starts slowly | RFC 9989 replaced it in May 2026. `pct` is gone, `t=y` asks for one level milder. | [RFC 9989](https://www.rfc-editor.org/rfc/rfc9989) |
+| Everybody should end at `p=reject` | Good for domains that only send notifications. The standard warns about domains whose people write to mailing lists. | RFC 9989 |
+| SPF protects the From line | It checks the envelope sender only. More than ten lookups are a permanent error. | [RFC 7208](https://www.rfc-editor.org/rfc/rfc7208) section 4.6.4 |
+| MPLS is private, so it is safe | It separates customers. It does not encrypt. | [RFC 4364](https://www.rfc-editor.org/rfc/rfc4364) |
+| IKEv1 is one of two current versions | It was retired in April 2023 | [RFC 9395](https://www.rfc-editor.org/rfc/rfc9395) |
+| A VXLAN isolates and protects | It separates. It has no password and no encryption. | [RFC 7348](https://www.rfc-editor.org/rfc/rfc7348) section 7 |
+| `ufw` blocks a port that Docker has published | Docker rewrites the packet first, so it goes through `forward` and not `input` | [Docker documentation](https://docs.docker.com/engine/network/packet-filtering-firewalls/) |
+| DROP hides a server | Silence also says that something is there | Reasoning, and seen in the test network |
+| A NetworkPolicy always works | Only if the network plugin enforces it. There is no error if it does not. | [Kubernetes: Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/) |
+| Endpoints list the pods of a Service | EndpointSlices do. Endpoints are deprecated since 1.33. | [Kubernetes: Services](https://kubernetes.io/docs/concepts/services-networking/service/) |
+
 Other values used in lessons 1 and 8:
 
 - The root zone file gives `com` a TTL of 172800 seconds, 13 servers for the root and 13 for `com` ([internic.net](https://www.internic.net/domain/root.zone), 2026-12-23).
@@ -84,11 +95,28 @@ Values used in lessons 9 to 15, all checked on 2026-12-23:
 - `Access-Control-Max-Age` defaults to 5 seconds (Fetch Standard).
 - Chrome asks before a public page may reach a local address since version 142 ([Chrome blog](https://developer.chrome.com/blog/local-network-access)).
 
+Values used in lessons 16 to 22, all checked on 2026-12-23:
+
+- ESP in tunnel mode with AES-GCM adds 54 to 57 bytes over IPv4, so 1,446 bytes fit into 1,500. Computed from [RFC 4303](https://www.rfc-editor.org/rfc/rfc4303) and [RFC 4106](https://www.rfc-editor.org/rfc/rfc4106), and seen in the test network. WireGuard adds 60, or 80 over IPv6. VXLAN takes 50, so 1,450 bytes fit. In the test network, 1,422 bytes of ping data passed and 1,423 did not.
+- Amplification factors come from [CISA](https://www.cisa.gov/news-events/alerts/2014/01/17/udp-based-amplification-attacks): DNS 28 to 54, SSDP 30.8, CLDAP 56 to 70, NTP 556.9, Memcached 10,000 to 51,000.
+- The largest Rapid Reset attack that Google saw had 398 million requests per second. The number of the flaw is CVE-2023-44487 ([Google](https://cloud.google.com/blog/products/identity-security/how-it-works-the-novel-http2-rapid-reset-ddos-attack)).
+- AWS VPC peering carries 9,001 bytes inside a region and 8,500 between regions. Azure network security groups are stateful and use priorities.
+- CISA and partners advised in June 2024 to move from classic remote-access VPNs towards Zero Trust, SSE and SASE ([CISA](https://www.cisa.gov/resources-tools/resources/modern-approaches-network-access-security)).
+- Gmail asks every sender for SPF or DKIM, and those above 5,000 messages a day for SPF, DKIM and DMARC ([Google](https://support.google.com/a/answer/81126)). Outlook.com refuses large senders without them with `550 5.7.515`.
+- `example.com` publishes `v=spf1 -all`, a DMARC record with `p=reject`, and a null MX. Asked over HTTPS, because the machine used for writing intercepts port 53.
+- kube-proxy uses iptables by default. nftables is stable since 1.33. IPVS is deprecated since 1.35 ([virtual IPs](https://kubernetes.io/docs/reference/networking/virtual-ips/)).
+- Without ready pods, a Service refuses at once. A Gateway should answer 503 ([Gateway API](https://gateway-api.sigs.k8s.io/)).
+- Flannel does not enforce NetworkPolicy by itself. Its Helm chart can add a component that does.
+
 **Where practice differs from the standard.** RFC 6298 repeats a SYN after 1 second and then doubles the wait: 1, 3, 7 seconds. Lesson 1 and A1 show that. Current Linux repeats the first few at a steady pace. The test network showed 1, 2, 3, 4, 5, 7 and 11 seconds. Lesson 6 says so.
 
 ## How the command output was made
 
 - **Lessons 2 to 7**: The output comes from a private test network in Linux containers, on the addresses shown, run on 2026-12-23 and shortened. The `curl` HTTP/3 check in lesson 7 is a real run against example.com over HTTP/2. For lesson 9, a real HTTP/3 request to example.com was made with a `curl` that can do it.
 - **Lessons 9 to 15**: The same kind of private test network, with nginx 1.26, HAProxy 3.0, OpenSSL 3.5, OpenSSH 10.0 and a Linux router with iptables, run on 2026-12-23. Output is shortened. The certificates came from the lab in `labs/openssl`. The browser messages in lesson 15 are from Chrome. The output of the last NAT command, "Which address do others see?", is an example and was not run, and the lesson says so.
+- **Lessons 16 to 18 and 21**: The same kind of private test network, with nftables, nginx, IPsec in the Linux kernel, namespaces, bridges and VXLAN, run on 2026-12-23. Output is shortened. The access log in lesson 17 is an example, and the lesson says so.
+- **Lesson 19**: `nc` and `curl` against a company network are examples that were not run. The token was made and read as shown.
+- **Lesson 20**: The DNS records are real answers for example.com. The `Authentication-Results` header is an example. `file` was run on macOS.
+- **Lesson 22**: The output comes from the lab in `labs/kind`, with kind 0.33.0 and Kubernetes 1.37.0 on macOS, run on 2026-12-23 and shortened. The Gateway API objects in the text were not applied to a cluster.
 - **Lesson 1**: `curl` output is from real runs against example.com on 2026-12-23, shortened, with public addresses replaced. The `ip route get` output comes from a container with the addresses shown.
 - **Lesson 8**: The machine used for writing sits behind a DNS proxy that intercepts port 53. So the `dig` output comes from a private test network in a container: four BIND 9.20 servers that act as root, `com`, `example.com` and resolver, on the addresses used in A9. It also confirmed the "stale cache" and "name does not exist" cases of A9.
