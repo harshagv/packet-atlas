@@ -81,6 +81,13 @@ test('the inspector shows what a tunnel has put around a packet', async ({ page 
   await expect(inspector).toContainText('10.0.0.12');
 });
 
+test('ESP is not called TLS', async ({ page }) => {
+  const scene = await openScene(page, 'lessons/vpn-wan/#a20.ipsec.works.wrap');
+  await scene.locator('svg.stage:visible .packet').first().click();
+  const block = scene.getByRole('region', { name: 'Packet inspector' }).locator('.header-name', { hasText: 'ESP' });
+  await expect(block).toHaveText('ENC ESP');
+});
+
 test('a step can be linked and the link opens it', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const scene = await openScene(page, 'lessons/dns/#a9.lookup.nxdomain.no-such-name');

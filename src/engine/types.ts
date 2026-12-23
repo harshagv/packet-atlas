@@ -42,6 +42,8 @@ export interface HeaderState {
   tag?: string;
   /** Shown in the inspector, in this order. */
   fields: Record<string, string>;
+  /** Shown in the inspector in place of the layer's code. ESP has the colour of encryption, but it is not TLS. */
+  code?: string;
   /** The bytes are here, but whoever holds the packet cannot read them. */
   sealed?: boolean;
   /** The layer is deliberately missing. Drawn as an empty, dashed cell. */

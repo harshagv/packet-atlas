@@ -29,7 +29,7 @@ const page = { ...header('Data', 'Data', { Content: 'part of a large file' }), d
 const espSize = (packet: number): number => 34 + ((4 - ((packet + 2) % 4)) % 4);
 const esp = (from: string, to: string, spi: string, packet: number): Headers => ({
   l3: sized(ipv4(from, to, { Protocol: '50 (ESP)' }), 20, `to ${to}`),
-  tls: sized(header('ESP', 'ESP', { 'Security parameters index': spi, 'Sequence number': '1', Cipher: 'AES-GCM, encrypts and proves who sent it' }), espSize(packet), `SPI ${spi}`),
+  tls: sized({ ...header('ESP', 'ESP', { 'Security parameters index': spi, 'Sequence number': '1', Cipher: 'AES-GCM, encrypts and proves who sent it' }), code: 'ENC' }, espSize(packet), `SPI ${spi}`),
 });
 
 const there = (sealed: boolean): Headers => inner(LAPTOP, SERVER, 400, request, sealed);

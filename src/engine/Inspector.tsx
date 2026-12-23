@@ -38,7 +38,7 @@ function Blocks({ headers, old }: { headers: Headers; old: Headers | undefined }
         return (
           <div key={layer} class={`header-block l-${layer}${header.absent ? ' absent' : ''}`}>
             <p class="header-name">
-              <span class="chip">{LAYERS[layer].code}</span> {header.name}
+              <span class="chip">{header.code ?? LAYERS[layer].code}</span> {header.name}
               {header.sealed ? <span class="header-flag">encrypted</span> : null}
             </p>
             <dl>

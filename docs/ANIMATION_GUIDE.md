@@ -55,7 +55,7 @@ Positions are given twice, as `{ wide, narrow }`. The wide drawing is used when 
 - **A line across all lanes (`sequence`).** A mark with `rule: true` says that something holds for everybody from that moment, such as "Encrypted from here on".
 - **Short stories (`sequence`).** A track can set its own `rows`, so that a case with three messages does not leave an empty drawing.
 - **A prefix the reader can move (`bits`).** `adjustable: true` adds a slider and a handle on the drawing. The steps stay as they are.
-- **A packet inside a packet.** `headers` is the original packet. `outer` holds the headers that a tunnel has put around it. Remove them with `outer: null`. The inspector and the text version then say "Wrapped in". In `map`, the packet gets a second ring.
+- **A packet inside a packet.** `headers` is the original packet. `outer` holds the headers that a tunnel has put around it. Remove them with `outer: null`. The inspector and the text version then say "Wrapped in". In `map`, the packet gets a second ring. A header that encrypts but is not TLS, such as ESP, goes under `tls` with `code: 'ENC'`.
 - **Sizes (`wrap`).** Every header needs `bytes`. The bar adds them up and compares them with `mtu`. An Ethernet header on the very outside is not counted, because an MTU does not count it either. Show exactly one packet.
 - **Loads (`gauges`).** `loads` gives each gauge its `users`, its `attack`, and `shield: true` when the defence is on. The engine works out how many users still get an answer: the fullest gauge decides. Say in the caption that the numbers are invented.
 - **Names of cases.** All "Break it" cases of a scene stand in one row, whichever view they belong to. Give each its own name. A test checks this.
