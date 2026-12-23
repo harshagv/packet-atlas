@@ -5,7 +5,7 @@ import { defineConfig } from 'eslint/config';
 import ts from 'typescript-eslint';
 
 export default defineConfig(
-  { ignores: ['dist*', '.astro', 'node_modules', 'test-results', 'playwright-report', '.lighthouseci', '_sources'] },
+  { ignores: ['dist*', '.astro', 'node_modules', 'test-results', 'playwright-report', '.lighthouseci', '.artifacts', '_sources'] },
   js.configs.recommended,
   ts.configs.strict,
   ts.configs.stylistic,

@@ -1,0 +1,7 @@
+# The name comes from the command line, and the CA adds the SAN when it signs.
+# LibreSSL on macOS needs this section to exist and to be empty.
+[req]
+distinguished_name = dn
+string_mask = utf8only
+
+[dn]
