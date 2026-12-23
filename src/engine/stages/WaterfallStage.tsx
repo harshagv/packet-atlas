@@ -140,7 +140,7 @@ export function WaterfallStage({ view, track, sample, layout, label }: StageProp
         <rect class="fall-rest" x={wide ? WIDE.left : 1} y={foot + 15} width="26" height="14" rx="3" />
         <rect class="fall-trip" x={(wide ? WIDE.left : 1) + 1} y={foot + 16} width="24" height="12" rx="2" />
         <text x={(wide ? WIDE.left : 1) + 34} y={foot + 27}>
-          Light: one round trip through the network
+          Outlined: one round trip through the network
         </text>
         <rect class="fall-rest" x={wide ? 488 : 1} y={wide ? foot + 15 : foot + 37} width="26" height="14" rx="3" />
         <text x={(wide ? 488 : 1) + 34} y={wide ? foot + 27 : foot + 49}>

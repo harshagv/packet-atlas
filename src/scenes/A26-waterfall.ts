@@ -20,7 +20,7 @@ const works: Step[] = [
   {
     id: 'dns',
     title: 'DNS: 13 ms',
-    caption: 'First the name has to become an address. The light part of the bar is one round trip through the network, 12 ms here. The solid part is everything else.',
+    caption: 'First the name has to become an address. The outlined part of the bar is one round trip through the network, 12 ms here. The solid part is everything else.',
     focus: { actors: ['dns'] },
     set: at({ dns: { at: 13, trip: 12 } }),
   },
@@ -126,7 +126,7 @@ const far: Step[] = [
   {
     id: 'handshakes',
     title: 'DNS, TCP and TLS: 455 ms',
-    caption: 'Three steps, three round trips. The bars are nearly all light. This is time on the road, not work. (In our test, the DNS server was far away too.)',
+    caption: 'Three steps, three round trips. The bars are nearly all outline. This is time on the road, not work. (In our test, the DNS server was far away too.)',
     focus: { actors: ['dns', 'tcp', 'tls'] },
     set: at({ dns: { at: 152, trip: 150 }, tcp: { at: 303, trip: 150 }, tls: { at: 455, trip: 150 } }),
   },
