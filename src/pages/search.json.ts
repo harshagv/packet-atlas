@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { CASES, QUICK } from '../data/cases';
 import { GLOSSARY } from '../data/glossary';
 import { plain } from '../engine/describe';
 import { stepHash } from '../engine/links';
@@ -37,6 +38,20 @@ export const GET: APIRoute = async () => {
         }
       }
     }
+  }
+
+  // The answer is not in the excerpt, but the words in it find the case.
+  for (const c of CASES.flatMap((group) => group.cases)) {
+    docs.push({
+      url: href(`/cases/#${c.id}`),
+      title: c.title,
+      place: 'Casebook',
+      text: plain(`${c.story} ${c.shown?.output ?? ''}`),
+      keywords: plain([...c.answer, c.fix, c.confirm.command].join(' ')),
+    });
+  }
+  for (const item of QUICK) {
+    docs.push({ url: href(`/cases/#quick-${item.id}`), title: plain(item.q), place: 'Quick question', text: plain(item.a), keywords: '' });
   }
 
   for (const [id, term] of Object.entries(GLOSSARY)) {

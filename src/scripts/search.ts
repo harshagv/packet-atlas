@@ -1,16 +1,32 @@
-import MiniSearch from 'minisearch';
+import MiniSearch, { type SearchResult } from 'minisearch';
 import type { SearchDoc } from '../lib/search-docs';
 
 const LIMIT = 12;
+
+/** Words that say nothing about the subject. "What is a VLAN?" means "VLAN". */
+const EMPTY = new Set('a an and are be can do does for how i in is it my of on or the to what when where which who why with'.split(' '));
 
 export function buildIndex(docs: SearchDoc[]): MiniSearch<SearchDoc> {
   const index = new MiniSearch<SearchDoc>({
     fields: ['title', 'keywords', 'text'],
     storeFields: ['url', 'title', 'place', 'text'],
+    processTerm: (word) => {
+      const lower = word.toLowerCase();
+      return EMPTY.has(lower) ? null : lower;
+    },
     searchOptions: { boost: { title: 4, keywords: 2 }, prefix: true, fuzzy: (word) => (word.length > 4 ? 0.2 : false), combineWith: 'AND' },
   });
   index.addAll(docs);
   return index;
+}
+
+/** Pages with all the words. If there are none, pages with some of them. */
+export function lookUp(index: MiniSearch<SearchDoc>, query: string): SearchResult[] {
+  const all = index.search(query);
+  const hits = all.length > 0 ? all : index.search(query, { combineWith: 'OR' });
+  // A page that is called exactly this is what the reader wants. The sort keeps the order of the others.
+  const exact = (hit: SearchResult): number => (String(hit['title']).toLowerCase() === query.toLowerCase() ? 1 : 0);
+  return hits.sort((a, b) => exact(b) - exact(a));
 }
 
 /** The part of the text around the first match. */
@@ -42,7 +58,7 @@ export async function setUpSearch(dialog: HTMLDialogElement): Promise<void> {
 
   const show = (): void => {
     const query = input.value.trim();
-    const hits = query ? index.search(query) : [];
+    const hits = query ? lookUp(index, query) : [];
     status.textContent = !query
       ? 'Try "TTL", "handshake" or "connection refused".'
       : hits.length === 0

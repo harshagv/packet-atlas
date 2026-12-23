@@ -1,4 +1,4 @@
-import { slug as slugify } from 'github-slugger';
+import Slugger from 'github-slugger';
 
 export interface SearchDoc {
   id: number;
@@ -22,14 +22,16 @@ export function mdxToText(source: string): string {
     .trim();
 }
 
-/** Splits a lesson at its second-level headings, so a result can open the right section. */
+/** Splits a lesson at its headings, so a result can open the right section. Code blocks can hold lines that begin with "#". */
 export function sections(body: string): { heading: string; id: string; text: string }[] {
-  return body
-    .split(/^## /m)
-    .slice(1)
-    .map((part) => {
-      const end = part.indexOf('\n');
-      const heading = part.slice(0, end < 0 ? undefined : end).trim();
-      return { heading, id: slugify(heading), text: mdxToText(end < 0 ? '' : part.slice(end)) };
-    });
+  const slugger = new Slugger();
+  const parts: { heading: string; id: string; lines: string[] }[] = [];
+  let code = false;
+  for (const line of body.split('\n')) {
+    if (line.startsWith('```')) code = !code;
+    const heading = code ? undefined : /^###? (.+)$/.exec(line)?.[1]?.trim();
+    if (heading !== undefined) parts.push({ heading, id: slugger.slug(heading.replaceAll('`', '')), lines: [] });
+    else parts.at(-1)?.lines.push(line);
+  }
+  return parts.map(({ heading, id, lines }) => ({ heading: heading.replaceAll('`', ''), id, text: mdxToText(lines.join('\n')) })).filter((s) => s.text !== '');
 }

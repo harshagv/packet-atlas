@@ -17,7 +17,7 @@ for (const theme of ['light', 'dark']) {
       await page.addInitScript((t) => localStorage.setItem('pa:theme', t), theme);
     });
 
-    for (const path of ['', ...['web-request', 'layers', 'layer-2', 'ip-addressing', 'routing', 'tcp', 'udp-quic', 'dns', 'http', 'certificates', 'tls', 'ssh', 'load-balancing', 'nat', 'browser-security', 'firewalls', 'ddos', 'vpn-wan', 'zero-trust', 'email-security', 'linux-networking', 'kubernetes'].map((slug) => `lessons/${slug}/`), 'glossary/', 'nothing/']) {
+    for (const path of ['', ...['web-request', 'layers', 'layer-2', 'ip-addressing', 'routing', 'tcp', 'udp-quic', 'dns', 'http', 'certificates', 'tls', 'ssh', 'load-balancing', 'nat', 'browser-security', 'firewalls', 'ddos', 'vpn-wan', 'zero-trust', 'email-security', 'linux-networking', 'kubernetes', 'practice'].map((slug) => `lessons/${slug}/`), 'cases/', 'glossary/', 'nothing/']) {
       test(`"/${path}" has no serious problems`, async ({ page }) => {
         await page.goto(path);
         await audit(page);
@@ -30,6 +30,12 @@ for (const theme of ['light', 'dark']) {
       const toggle = page.getByRole('button', { name: 'Inspect the headers' });
       if (await toggle.isVisible()) await toggle.click();
       for (const q of await page.locator('details.check summary').all()) await q.click();
+      await audit(page);
+    });
+
+    test('cases with everything open have no serious problems', async ({ page }) => {
+      await page.goto('cases/');
+      await page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
       await audit(page);
     });
 

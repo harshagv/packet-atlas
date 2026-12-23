@@ -8,24 +8,45 @@ import { writtenLessons } from '../lib/lessons';
 
 const written = new Set((await writtenLessons()).map((w) => w.lesson.slug));
 const terms = Object.entries(GLOSSARY).sort(([, a], [, b]) => a.term.localeCompare(b.term, 'en'));
+/** The first letter, and "0-9" for names such as 802.1X. */
+const letterOf = (name: string): string => {
+  const first = name.charAt(0).toUpperCase();
+  return /[A-Z]/.test(first) ? first : '0-9';
+};
+const letters = [...Map.groupBy(terms, ([, t]) => letterOf(t.term))];
 ---
 <Base title={`Glossary | ${SITE.name}`} description="Short, plain definitions of the networking and security terms used in the lessons.">
   <div class="glossary wrap">
     <h1>Glossary</h1>
     <p class="glossary-intro">Each term in one or two sentences. In a lesson, point at an underlined term to see its definition there.</p>
-    <dl>
-      {terms.map(([id, t]) => {
-        const lesson = lessonBySlug(t.lesson);
-        return (
-          <div id={id}>
-            <dt>{t.term}</dt>
-            <dd>
-              {t.means}{' '}
-              {written.has(lesson.slug) && <a href={href(`/lessons/${lesson.slug}/`)}>Lesson {lesson.number}: {lesson.title}</a>}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
+    <p class="glossary-find needs-js">
+      <label for="glossary-filter">Show terms that contain</label>
+      <input id="glossary-filter" type="search" autocomplete="off" spellcheck="false" />
+      <span id="glossary-count" role="status">{terms.length} terms</span>
+    </p>
+    <nav class="glossary-letters" aria-label="Letters">
+      <ul>
+        {letters.map(([letter]) => <li><a href={`#letter-${letter.toLowerCase()}`}>{letter}</a></li>)}
+      </ul>
+    </nav>
+    {letters.map(([letter, group]) => (
+      <section aria-labelledby={`letter-${letter.toLowerCase()}`}>
+        <h2 id={`letter-${letter.toLowerCase()}`}>{letter}</h2>
+        <dl>
+          {group.map(([id, t]) => {
+            const lesson = lessonBySlug(t.lesson);
+            return (
+              <div id={id} data-find={`${t.term} ${t.also ?? ''} ${t.means}`.toLowerCase()}>
+                <dt>{t.term}</dt>
+                <dd>
+                  {t.means}{' '}
+                  {written.has(lesson.slug) && <a href={href(`/lessons/${lesson.slug}/`)}>Lesson {lesson.number}: {lesson.title}</a>}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      </section>
+    ))}
   </div>
 </Base>

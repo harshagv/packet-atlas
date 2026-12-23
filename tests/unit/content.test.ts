@@ -1,9 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { slug as anchor } from 'github-slugger';
 import { describe, expect, it } from 'vitest';
+import { CASE_COUNT, CASES, QUICK } from '~/data/cases';
 import { GLOSSARY } from '~/data/glossary';
 import { LESSONS, lessonBySlug, PATHS } from '~/data/lessons';
 import { mdxToText, sections } from '~/lib/search-docs';
-import { buildIndex, excerpt } from '~/scripts/search';
+import { buildIndex, excerpt, lookUp } from '~/scripts/search';
 import { SCENES } from '~/scenes';
 
 const TEMPLATE = [
@@ -40,7 +42,7 @@ describe('the course', () => {
 
 describe.each(lessons)('lesson $slug', ({ slug, text }) => {
   it('follows the template', () => {
-    expect(sections(text).map((s) => s.heading)).toEqual(TEMPLATE);
+    expect([...text.matchAll(/^## (.+)$/gm)].map((m) => m[1])).toEqual(TEMPLATE);
   });
 
   it('has three to five questions', () => {
@@ -59,7 +61,46 @@ describe.each(lessons)('lesson $slug', ({ slug, text }) => {
   });
 });
 
-describe('addresses in lessons and scenes', () => {
+describe('the casebook', () => {
+  const cases = CASES.flatMap((group) => group.cases);
+  const reads = [...cases.flatMap((c) => c.read.map((to) => [c.id, ...to] as const)), ...QUICK.map((q) => [q.id, ...q.read] as const)];
+
+  it('has every scenario and question of the brief', () => {
+    expect(CASE_COUNT).toBe(34);
+    expect(cases).toHaveLength(34);
+    expect(CASES.find((g) => g.id === 'security')?.cases).toHaveLength(8);
+    expect(QUICK).toHaveLength(22);
+  });
+
+  it('gives each one an address of its own', () => {
+    const ids = [...CASES.map((g) => g.id), ...cases.map((c) => c.id), ...QUICK.map((q) => `quick-${q.id}`), 'quick'];
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(id).toMatch(/^[a-z0-9-]+$/);
+  });
+
+  it.each(cases)('$id has hints, an answer, a command that proves it, and a lesson', (c) => {
+    expect(c.hints.length).toBeGreaterThanOrEqual(2);
+    expect(c.answer.length).toBeGreaterThan(0);
+    expect(c.confirm.command).not.toBe('');
+    expect(c.confirm.means).not.toBe('');
+    expect(c.read.length).toBeGreaterThan(0);
+  });
+
+  it.each(reads)('%s links to a section that exists: %s %s', (_, slug, section) => {
+    const lesson = lessons.find((l) => l.slug === slug);
+    expect(lesson).toBeDefined();
+    if (section !== undefined) expect(sections(lesson?.text ?? '').map((s) => s.id)).toContain(anchor(section));
+  });
+
+  it('is linked from lesson 23 with the right number of cases', () => {
+    const text = lessons.find((l) => l.slug === 'practice')?.text ?? '';
+    expect(text).toContain(`has ${CASE_COUNT} cases`);
+    for (const [, id = ''] of text.matchAll(/\/cases\/#([a-z0-9-]+)/g)) expect(cases.map((c) => c.id)).toContain(id);
+  });
+});
+
+describe('addresses in lessons, cases and scenes', () => {
+  const data = [{ slug: 'cases.ts', text: readFileSync(new URL('../../src/data/cases.ts', import.meta.url), 'utf8') }];
   const scenes = readdirSync(new URL('../../src/scenes/', import.meta.url)).map((f) => ({
     slug: f,
     text: readFileSync(new URL(`../../src/scenes/${f}`, import.meta.url), 'utf8'),
@@ -68,7 +109,7 @@ describe('addresses in lessons and scenes', () => {
   // 128.0.0.0/1 is half of the address space: VPN clients use it as a route, not as a host.
   const safe = /^(?:10\.|127\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|0\.0\.0\.0|169\.254\.|255\.|224\.|100\.64\.0\.0|128\.0\.0\.0$)/;
 
-  it.each([...lessons, ...scenes])('are private or for documentation: $slug', ({ text }) => {
+  it.each([...lessons, ...scenes, ...data])('are private or for documentation: $slug', ({ text }) => {
     const addresses = text.match(/(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/g) ?? [];
     expect(addresses.filter((a) => !safe.test(a))).toEqual([]);
   });
@@ -90,6 +131,22 @@ describe('search', () => {
     expect(index.search('hand')[0]?.id).toBe(1);
     expect(index.search('handshkae')[0]?.id).toBe(1);
     expect(index.search('zebra')).toEqual([]);
+  });
+
+  it('ignores small words, puts exact names first, and falls back to some of the words', () => {
+    const doc = (id: number, title: string, text: string) => ({ id, url: `/${id}`, title, place: '', text, keywords: '' });
+    const index = buildIndex([doc(0, 'Someone puts a PC in the wrong VLAN', 'vlan vlan vlan'), doc(1, 'VLAN', 'One switch, split into several.'), doc(2, 'Routing', 'Between networks.')]);
+    expect(lookUp(index, 'vlan')[0]?.id).toBe(1);
+    expect(lookUp(index, 'what is routing')[0]?.id).toBe(2);
+    expect(lookUp(index, 'routing zebra')[0]?.id).toBe(2);
+    expect(lookUp(index, 'zebra')).toEqual([]);
+  });
+
+  it('splits a lesson at its headings, and numbers headings that come twice', () => {
+    const parts = sections('Intro\n## How it works\n### The `ttl` field\nCounts down.\n```bash\n## not a heading\n```\n## Try it\nOne.\n### Try it\nTwo.');
+    expect(parts.map((s) => s.id)).toEqual(['the-ttl-field', 'try-it', 'try-it-1']);
+    expect(parts[0]?.heading).toBe('The ttl field');
+    expect(parts[0]?.text).toContain('not a heading');
   });
 
   it('cuts the text around the match', () => {

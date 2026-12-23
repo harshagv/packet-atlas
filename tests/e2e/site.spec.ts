@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { noSidewaysScroll, openScene, watchErrors } from './helpers';
 
-const WRITTEN = ['web-request', 'layers', 'layer-2', 'ip-addressing', 'routing', 'tcp', 'udp-quic', 'dns', 'http', 'certificates', 'tls', 'ssh', 'load-balancing', 'nat', 'browser-security', 'firewalls', 'ddos', 'vpn-wan', 'zero-trust', 'email-security', 'linux-networking', 'kubernetes'];
-const PAGES = ['', ...WRITTEN.map((slug) => `lessons/${slug}/`), 'glossary/'];
+const WRITTEN = ['web-request', 'layers', 'layer-2', 'ip-addressing', 'routing', 'tcp', 'udp-quic', 'dns', 'http', 'certificates', 'tls', 'ssh', 'load-balancing', 'nat', 'browser-security', 'firewalls', 'ddos', 'vpn-wan', 'zero-trust', 'email-security', 'linux-networking', 'kubernetes', 'practice'];
+const PAGES = ['', ...WRITTEN.map((slug) => `lessons/${slug}/`), 'cases/', 'glossary/'];
 
 for (const path of PAGES) {
   test(`"/${path}" loads cleanly and fits the screen`, async ({ page }) => {
@@ -166,6 +166,64 @@ test('lessons and search work offline after one visit', async ({ page, context }
   await expect(page.locator('#search-results a').first()).toBeVisible();
 });
 
+test('a case gives hints one at a time, then the answer, and remembers that it is solved', async ({ page }) => {
+  await page.goto('cases/#ping-but-no-page');
+  const item = page.locator('#ping-but-no-page');
+  await expect(page.locator('#solved-count')).toHaveText('0 of 34 solved');
+  await expect(item.getByText('Take another hint')).toBeHidden();
+  await item.getByText('Take a hint').click();
+  await expect(item.getByText('What has ping not tested?')).toBeVisible();
+  await expect(item.getByText('What does a machine normally do')).toBeHidden();
+  await item.getByText('Take another hint').click();
+  await expect(item.getByText('What does a machine normally do')).toBeVisible();
+  await expect(item.getByText('A firewall drops the packets')).toBeHidden();
+  await item.getByText('Show the answer').click();
+  await expect(item.getByText('A firewall drops the packets')).toBeVisible();
+  await item.getByRole('button', { name: 'Mark as solved' }).click();
+  await expect(page.locator('#solved-count')).toHaveText('1 of 34 solved');
+  await page.reload();
+  await expect(item.locator('.done-flag')).toBeVisible();
+  await expect(page.locator('#solved-count')).toHaveText('1 of 34 solved');
+});
+
+test('a random case is one that is not solved', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('pa:solved')) localStorage.setItem('pa:solved', JSON.stringify(['ping-but-no-page']));
+  });
+  await page.goto('cases/');
+  const seen = new Set<string>();
+  for (let i = 0; i < 8; i += 1) {
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await page.getByRole('button', { name: 'Give me a case' }).click();
+    const id = await page.evaluate(() => location.hash.slice(1));
+    expect(id).not.toBe('ping-but-no-page');
+    await expect(page.locator(`#${id} h3`)).toBeFocused();
+    await expect(page.locator(`#${id} h3`)).toBeInViewport();
+    seen.add(id);
+  }
+  expect(seen.size).toBeGreaterThan(1);
+});
+
+test('a link to a quick question opens it', async ({ page }) => {
+  await page.goto('cases/#quick-anycast');
+  await expect(page.locator('#quick-anycast .check-answer')).toBeVisible();
+});
+
+test('the glossary can be filtered and jumped through', async ({ page }) => {
+  await page.goto('glossary/');
+  const terms = page.locator('.glossary dl > div:visible');
+  const all = await terms.count();
+  await page.getByRole('navigation', { name: 'Letters' }).getByRole('link', { name: 'T', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'T', exact: true })).toBeInViewport();
+  await page.getByLabel('Show terms that contain').fill('round trip');
+  await expect(terms.first()).toContainText(/round trip/i);
+  expect(await terms.count()).toBeLessThan(all);
+  await page.getByLabel('Show terms that contain').fill('zzzz');
+  await expect(page.locator('#glossary-count')).toHaveText('No term contains this');
+  await page.getByLabel('Show terms that contain').fill('');
+  await expect(terms).toHaveCount(all);
+});
+
 test('the CIDR calculator answers, compares and explains bad input', async ({ page }) => {
   await page.goto('lessons/ip-addressing/');
   // The script loads only when the calculator is near the screen.
@@ -213,6 +271,17 @@ test.describe('without JavaScript', () => {
       await expect(page.locator('.needs-js:visible'), slug).toHaveCount(0);
       await noSidewaysScroll(page);
     }
+  });
+
+  test('the casebook can be used', async ({ page }) => {
+    await page.goto('cases/');
+    await expect(page.locator('.needs-js:visible')).toHaveCount(0);
+    const item = page.locator('#who-is-slow');
+    await item.getByText('Take a hint').click();
+    await expect(item.getByText('Take another hint')).toBeVisible();
+    await item.getByText('Show the answer').click();
+    await expect(item.getByRole('heading', { name: 'Confirm it' })).toBeVisible();
+    await noSidewaysScroll(page);
   });
 
   test('the home page tells the whole journey', async ({ page }) => {
