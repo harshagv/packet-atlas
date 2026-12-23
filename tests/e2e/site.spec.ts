@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { noSidewaysScroll, openScene, watchErrors } from './helpers';
 
-const PAGES = ['', 'lessons/web-request/', 'lessons/dns/', 'glossary/'];
+const WRITTEN = ['web-request', 'layers', 'layer-2', 'ip-addressing', 'routing', 'tcp', 'udp-quic', 'dns'];
+const PAGES = ['', ...WRITTEN.map((slug) => `lessons/${slug}/`), 'glossary/'];
 
 for (const path of PAGES) {
   test(`"/${path}" loads cleanly and fits the screen`, async ({ page }) => {
@@ -23,8 +24,8 @@ test('a reader can go from the home page through the lessons', async ({ page }) 
   await page.goto('');
   await page.getByRole('link', { name: 'Journey of a web request' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Journey of a web request');
-  await page.getByRole('navigation', { name: 'Lessons' }).getByRole('link', { name: /DNS/ }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('DNS');
+  await page.getByRole('navigation', { name: 'Lessons' }).getByRole('link', { name: /Models/ }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Models and encapsulation');
   await page.getByRole('navigation', { name: 'Lessons' }).getByRole('link', { name: /Journey/ }).click();
   await expect(page).toHaveURL(/lessons\/web-request\/$/);
 });
@@ -117,9 +118,9 @@ test('the site works when storage is blocked', async ({ page }) => {
       },
     });
   });
-  await openScene(page, 'lessons/dns/#a9.lookup.works.os-cache');
-  await page.getByRole('button', { name: 'Next step' }).click();
-  await expect(page.locator('.caption-title')).toContainText('It asks a recursive resolver');
+  const scene = await openScene(page, 'lessons/dns/#a9.lookup.works.os-cache');
+  await scene.getByRole('button', { name: 'Next step' }).click();
+  await expect(scene.locator('.caption-title')).toContainText('It asks a recursive resolver');
   await page.getByRole('button', { name: 'Dark theme' }).click();
   await page.getByRole('button', { name: 'Mark this lesson as done' }).click();
   await expect(page.getByRole('button', { name: 'Done. Mark as not done' })).toBeVisible();
@@ -156,12 +157,33 @@ test('lessons and search work offline after one visit', async ({ page, context }
   await context.setOffline(true);
   await page.goto('lessons/dns/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('DNS');
-  await page.locator('.player').scrollIntoViewIfNeeded();
-  await page.getByRole('button', { name: 'Next step' }).click();
-  await expect(page.locator('.caption-title')).toContainText('Then the operating system looks');
+  const scene = page.locator('#a9');
+  await scene.scrollIntoViewIfNeeded();
+  await scene.getByRole('button', { name: 'Next step' }).click();
+  await expect(scene.locator('.caption-title')).toContainText('Then the operating system looks');
   await page.keyboard.press('/');
   await page.getByRole('searchbox').fill('negative caching');
   await expect(page.locator('#search-results a').first()).toBeVisible();
+});
+
+test('the CIDR calculator answers, compares and explains bad input', async ({ page }) => {
+  await page.goto('lessons/ip-addressing/');
+  // The script loads only when the calculator is near the screen.
+  await page.locator('.cidr').scrollIntoViewIfNeeded();
+  await page.locator('astro-island:not([ssr]) .cidr').waitFor({ state: 'attached' });
+  // A number keypad has no slash.
+  await expect(page.getByLabel('Address and prefix')).not.toHaveAttribute('inputmode', /decimal|numeric|tel/);
+  const facts = page.locator('.cidr-facts');
+  await expect(facts).toContainText('192.168.10.64/26');
+  await page.getByLabel('Address and prefix').fill('172.16.5.10/23');
+  await expect(facts).toContainText('172.16.4.0/23');
+  await expect(facts).toContainText('172.16.5.255');
+  await expect(page.locator('#cidr-result')).toContainText('No overlap');
+  await page.getByLabel('Does it overlap with').fill('172.16.0.0/16');
+  await expect(page.locator('#cidr-result')).toContainText('172.16.4.0/23 lies inside 172.16.0.0/16');
+  await page.getByLabel('Address and prefix').fill('172.16.5.300/23');
+  await expect(page.locator('#cidr-one-help')).toHaveClass('cidr-error');
+  await expect(page.getByLabel('Address and prefix')).toHaveAttribute('aria-invalid', 'true');
 });
 
 test.describe('without JavaScript', () => {
@@ -176,6 +198,18 @@ test.describe('without JavaScript', () => {
     await page.locator('details.check summary').first().click();
     await expect(page.locator('.check-answer').first()).toBeVisible();
     await noSidewaysScroll(page);
+  });
+
+  test('every finished lesson shows its drawings and their text', async ({ page }) => {
+    for (const slug of WRITTEN) {
+      await page.goto(`lessons/${slug}/`);
+      const figures = await page.locator('figure[id^="a"]').count();
+      expect(figures, slug).toBeGreaterThan(0);
+      await expect(page.locator('.player svg.stage:visible'), slug).toHaveCount(figures);
+      expect(await page.locator('.transcript-body li').count(), slug).toBeGreaterThan(figures);
+      await expect(page.locator('.needs-js:visible'), slug).toHaveCount(0);
+      await noSidewaysScroll(page);
+    }
   });
 
   test('the home page tells the whole journey', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Fails the test when the page logs an error, which includes blocked CSP requests. */
 export function watchErrors(page: Page): string[] {
@@ -10,10 +10,14 @@ export function watchErrors(page: Page): string[] {
   return errors;
 }
 
-/** Opens a lesson and waits until its animation answers to clicks. */
-export async function openScene(page: Page, path: string): Promise<void> {
+/** Opens a link to a step, waits until that animation answers to clicks, and returns its figure. A page can hold two. */
+export async function openScene(page: Page, path: string): Promise<Locator> {
+  const id = /#(a\d+)\./.exec(path)?.[1];
+  if (!id) throw new Error(`"${path}" does not link to a step`);
   await page.goto(path);
-  await page.locator('astro-island:not([ssr]) .player').first().waitFor({ state: 'attached' });
+  const scene = page.locator(`figure#${id}`);
+  await scene.locator('astro-island:not([ssr]) .player').waitFor({ state: 'attached' });
+  return scene;
 }
 
 export async function noSidewaysScroll(page: Page): Promise<void> {

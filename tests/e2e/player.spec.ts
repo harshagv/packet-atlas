@@ -1,71 +1,71 @@
 import { expect, test } from '@playwright/test';
+import { LESSONS } from '../../src/data/lessons';
 import { stepHash } from '../../src/engine/links';
 import { SCENES } from '../../src/scenes';
 import { openScene } from './helpers';
 
-const HOME: Record<string, string> = { A1: 'lessons/web-request/', A9: 'lessons/dns/' };
+const home = (id: string): string => `lessons/${LESSONS.find((l) => l.scenes.includes(id))?.slug ?? ''}/`;
 const title = '.caption-title';
 
 test('buttons, scrubber and keys move through the steps', async ({ page }) => {
-  await openScene(page, 'lessons/dns/#a9.lookup.works.browser-cache');
-  const player = page.locator('.player');
-  const scrub = player.getByRole('slider', { name: 'Step' });
-  await expect(player.getByRole('button', { name: 'Previous step' })).toBeDisabled();
-  await player.getByRole('button', { name: 'Next step' }).click();
-  await expect(page.locator(title)).toContainText('Then the operating system looks');
-  await player.getByRole('button', { name: 'Previous step' }).click();
-  await expect(page.locator(title)).toContainText('The browser checks its own cache');
+  const scene = await openScene(page, 'lessons/dns/#a9.lookup.works.browser-cache');
+  const scrub = scene.getByRole('slider', { name: 'Step' });
+  await expect(scene.getByRole('button', { name: 'Previous step' })).toBeDisabled();
+  await scene.getByRole('button', { name: 'Next step' }).click();
+  await expect(scene.locator(title)).toContainText('Then the operating system looks');
+  await scene.getByRole('button', { name: 'Previous step' }).click();
+  await expect(scene.locator(title)).toContainText('The browser checks its own cache');
   await scrub.fill('9');
-  await expect(page.locator(title)).toContainText('The real answer');
+  await expect(scene.locator(title)).toContainText('The real answer');
   await scrub.press('ArrowRight');
-  await expect(page.locator(title)).toContainText('The laptop gets its answer');
-  await player.getByRole('button', { name: 'Restart' }).focus();
+  await expect(scene.locator(title)).toContainText('The laptop gets its answer');
+  await scene.getByRole('button', { name: 'Restart' }).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.locator(title)).toContainText('A minute later');
+  await expect(scene.locator(title)).toContainText('A minute later');
   await page.keyboard.press('End');
-  await expect(player.getByRole('button', { name: 'Next step' })).toBeDisabled();
+  await expect(scene.getByRole('button', { name: 'Next step' })).toBeDisabled();
   await page.keyboard.press('Home');
-  await expect(page.locator(title)).toContainText('The browser checks its own cache');
+  await expect(scene.locator(title)).toContainText('The browser checks its own cache');
 });
 
 test('nothing plays until asked, and playing moves on by itself', async ({ page }) => {
   await page.clock.install();
-  await openScene(page, 'lessons/dns/#a9.lookup.works.browser-cache');
+  const scene = await openScene(page, 'lessons/dns/#a9.lookup.works.browser-cache');
   await page.clock.runFor(60_000);
-  await expect(page.locator(title)).toContainText('The browser checks its own cache');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(scene.locator(title)).toContainText('The browser checks its own cache');
+  await scene.getByRole('button', { name: 'Play' }).click();
   await page.clock.runFor(15_000);
-  await expect(page.locator(title)).not.toContainText('The browser checks its own cache');
-  await page.getByRole('button', { name: 'Pause' }).click();
-  const now = await page.locator(title).textContent();
+  await expect(scene.locator(title)).not.toContainText('The browser checks its own cache');
+  await scene.getByRole('button', { name: 'Pause' }).click();
+  const now = await scene.locator(title).textContent();
   await page.clock.runFor(60_000);
-  await expect(page.locator(title)).toHaveText(now ?? '');
+  await expect(scene.locator(title)).toHaveText(now ?? '');
 });
 
 test('playing stops when the drawing leaves the screen', async ({ page }) => {
-  await openScene(page, 'lessons/dns/#a9.lookup.works.browser-cache');
-  await page.getByRole('button', { name: 'Play' }).click();
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeAttached();
+  const scene = await openScene(page, 'lessons/dns/#a9.lookup.works.browser-cache');
+  await scene.getByRole('button', { name: 'Play' }).click();
+  await expect(scene.getByRole('button', { name: 'Pause' })).toBeAttached();
   await page.locator('#further-reading').evaluate((e) => e.scrollIntoView({ behavior: 'instant' }));
-  await expect(page.locator('.tool.main')).toHaveAccessibleName('Play');
+  await expect(scene.locator('.tool.main')).toHaveAccessibleName('Play');
 });
 
 test('"Break it" changes the story and the view', async ({ page }) => {
-  await openScene(page, 'lessons/web-request/#a1.packet.works.request');
-  await page.getByRole('radio', { name: 'Block port 443' }).check();
-  await expect(page.getByRole('radio', { name: 'Full timeline' })).toBeChecked();
-  await page.locator('.player').getByRole('button', { name: 'Restart' }).focus();
+  const scene = await openScene(page, 'lessons/web-request/#a1.packet.works.request');
+  await scene.getByRole('radio', { name: 'Block port 443' }).check();
+  await expect(scene.getByRole('radio', { name: 'Full timeline' })).toBeChecked();
+  await scene.getByRole('button', { name: 'Restart' }).focus();
   await page.keyboard.press('End');
-  await expect(page.locator('.caption-text')).toContainText('nc -vz');
-  await expect(page.locator('.player svg.stage:visible')).toContainText('Connection timed out');
-  await page.getByRole('radio', { name: 'All working' }).check();
-  await expect(page.locator(title)).toContainText('Read the URL first');
+  await expect(scene.locator('.caption-text')).toContainText('nc -vz');
+  await expect(scene.locator('svg.stage:visible')).toContainText('Connection timed out');
+  await scene.getByRole('radio', { name: 'All working' }).check();
+  await expect(scene.locator(title)).toContainText('Read the URL first');
 });
 
 test('clicking a packet opens its headers, with what changed', async ({ page }) => {
-  await openScene(page, 'lessons/web-request/#a1.packet.works.router');
-  await page.locator('.player svg.stage:visible .packet').first().click();
-  const inspector = page.getByRole('region', { name: 'Packet inspector' });
+  const scene = await openScene(page, 'lessons/web-request/#a1.packet.works.router');
+  await scene.locator('svg.stage:visible .packet').first().click();
+  const inspector = scene.getByRole('region', { name: 'Packet inspector' });
   await expect(inspector.getByText('203.0.113.10')).toBeVisible();
   await expect(inspector.locator('.field.changed')).toContainText('63');
   await expect(inspector.locator('.field.changed .was')).toContainText('64');
@@ -73,48 +73,76 @@ test('clicking a packet opens its headers, with what changed', async ({ page }) 
 
 test('a step can be linked and the link opens it', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await openScene(page, 'lessons/dns/#a9.lookup.nxdomain.no-such-name');
-  await expect(page.locator(title)).toContainText('no such name');
-  await page.getByRole('button', { name: 'Next step' }).click();
-  await page.getByRole('button', { name: 'Copy link to this step' }).click();
-  await expect(page.getByText('Link copied')).toBeVisible();
+  const scene = await openScene(page, 'lessons/dns/#a9.lookup.nxdomain.no-such-name');
+  await expect(scene.locator(title)).toContainText('no such name');
+  await scene.getByRole('button', { name: 'Next step' }).click();
+  await scene.getByRole('button', { name: 'Copy link to this step' }).click();
+  await expect(scene.getByText('Link copied')).toBeVisible();
   const link = await page.evaluate(() => navigator.clipboard.readText());
   expect(link).toMatch(/#a9\.lookup\.nxdomain\.record-added$/);
   await page.goto('about:blank');
-  await openScene(page, link);
-  await expect(page.locator(title)).toContainText('The owner creates the name');
+  const again = await openScene(page, link);
+  await expect(again.locator(title)).toContainText('The owner creates the name');
 });
 
 test('the text version opens', async ({ page }) => {
-  await openScene(page, 'lessons/dns/#a9.lookup.works.browser-cache');
-  await expect(page.locator('.transcript-body')).toBeHidden();
-  await page.getByRole('button', { name: 'Read this animation as text' }).click();
-  await expect(page.locator('.transcript-body li').first()).toBeVisible();
+  const scene = await openScene(page, 'lessons/dns/#a9.lookup.works.browser-cache');
+  await expect(scene.locator('.transcript-body')).toBeHidden();
+  await scene.getByRole('button', { name: 'Read this animation as text' }).click();
+  await expect(scene.locator('.transcript-body li').first()).toBeVisible();
 });
 
 test.describe('with reduced motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
   test('steps change at once and every step is still there', async ({ page }) => {
-    await openScene(page, 'lessons/dns/#a9.lookup.works.ask-resolver');
+    const scene = await openScene(page, 'lessons/dns/#a9.lookup.works.ask-resolver');
     // Every drawing that appears is recorded. A glide would add many in between.
     await page.evaluate(() => {
       const w = window as unknown as { seen: Set<string> };
       w.seen = new Set();
-      const token = (): string => [...document.querySelectorAll('.player svg.stage .token')].map((t) => t.getAttribute('transform')).join();
-      new MutationObserver(() => w.seen.add(token())).observe(document.querySelector('.player') ?? document, { subtree: true, attributes: true, childList: true });
+      const token = (): string => [...document.querySelectorAll('#a9 svg.stage .token')].map((t) => t.getAttribute('transform')).join();
+      new MutationObserver(() => w.seen.add(token())).observe(document.querySelector('#a9 .player') ?? document, { subtree: true, attributes: true, childList: true });
     });
-    await page.getByRole('button', { name: 'Next step' }).click();
-    await page.getByRole('button', { name: 'Next step' }).click();
-    await expect(page.locator(title)).toContainText('It asks a root server');
+    await scene.getByRole('button', { name: 'Next step' }).click();
+    await scene.getByRole('button', { name: 'Next step' }).click();
+    await expect(scene.locator(title)).toContainText('It asks a root server');
     await page.waitForTimeout(1300);
     expect(await page.evaluate(() => (window as unknown as { seen: Set<string> }).seen.size)).toBeLessThanOrEqual(4);
   });
 });
 
+test('the reader can move the prefix, and the next step takes it back', async ({ page }) => {
+  const scene = await openScene(page, 'lessons/ip-addressing/#a4.block.works.count');
+  const slider = scene.getByRole('slider', { name: 'Move the prefix yourself' });
+  const drawing = scene.locator('svg.stage:visible');
+  await expect(drawing).toContainText('/26');
+  await slider.fill('31');
+  await expect(drawing).toContainText('/31');
+  await expect(drawing).toContainText('192.168.10.76');
+  await slider.press('ArrowLeft');
+  await expect(drawing).toContainText('/30');
+  await scene.getByRole('button', { name: 'Next step' }).click();
+  await expect(drawing).toContainText('/27');
+});
+
+test('dragging the line in the drawing moves the prefix', async ({ page }) => {
+  const scene = await openScene(page, 'lessons/ip-addressing/#a4.block.works.count');
+  const drawing = scene.locator('svg.stage:visible');
+  await drawing.scrollIntoViewIfNeeded();
+  const handle = await drawing.locator('.edge-handle').boundingBox();
+  const frame = await drawing.boundingBox();
+  if (!handle || !frame) throw new Error('no handle');
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(frame.x + frame.width * 0.3, handle.y + handle.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(drawing.locator('.edge-handle')).not.toContainText('/26');
+});
+
 /** Text without enough contrast against what is painted behind it. Axe does not look inside drawings. */
-function findPaleText(): string[] {
-  const svg = [...document.querySelectorAll<SVGSVGElement>('.player svg.stage')].find((s) => s.getBoundingClientRect().width > 0);
+function findPaleText(id: string): string[] {
+  const svg = [...document.querySelectorAll<SVGSVGElement>(`#${id} svg.stage`)].find((s) => s.getBoundingClientRect().width > 0);
   const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   if (!svg || !pen) return ['no drawing'];
   type Colour = [number, number, number, number];
@@ -164,8 +192,8 @@ function findPaleText(): string[] {
 }
 
 /** Text that overlaps, leaves the drawing or is too small to read. */
-function findLayoutProblems(): string[] {
-  const svg = [...document.querySelectorAll<SVGSVGElement>('.player svg.stage')].find((s) => s.getBoundingClientRect().width > 0);
+function findLayoutProblems(id: string): string[] {
+  const svg = [...document.querySelectorAll<SVGSVGElement>(`#${id} svg.stage`)].find((s) => s.getBoundingClientRect().width > 0);
   if (!svg) return ['no drawing'];
   const frame = svg.getBoundingClientRect();
   const scale = svg.getScreenCTM()?.a ?? 1;
@@ -177,6 +205,18 @@ function findLayoutProblems(): string[] {
   for (const { text, box, size } of texts) {
     if (size < 10.95) problems.push(`"${text}" is ${size.toFixed(1)}px`);
     if (box.left < frame.left - 1 || box.right > frame.right + 1 || box.top < frame.top - 1 || box.bottom > frame.bottom + 1) problems.push(`"${text}" leaves the drawing`);
+  }
+  const covers = (r: DOMRect, box: DOMRect): boolean => Math.min(r.right, box.right) - Math.max(r.left, box.left) > 2 && Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top) > 5;
+  const tokens = [...svg.querySelectorAll('.token')].map((e) => ({ tag: e.textContent, box: (e.querySelector('.token-ring') ?? e).getBoundingClientRect() }));
+  for (const token of tokens) {
+    for (const t of svg.querySelectorAll('text')) {
+      if (!t.closest('.token') && covers(token.box, t.getBoundingClientRect())) problems.push(`packet "${token.tag}" covers "${t.textContent}"`);
+    }
+  }
+  for (const actor of svg.querySelectorAll('.actor')) {
+    const box = actor.querySelector('.actor-box')?.getBoundingClientRect();
+    if (!box) continue;
+    for (const t of actor.querySelectorAll('text')) if (t.getBoundingClientRect().right > box.right - 2) problems.push(`"${t.textContent}" leaves its box`);
   }
   texts.forEach((a, i) => {
     for (const b of texts.slice(i + 1)) {
@@ -192,23 +232,24 @@ function findLayoutProblems(): string[] {
 test.describe('drawings', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
-  for (const [id, scene] of Object.entries(SCENES)) {
+  for (const [name, scene] of Object.entries(SCENES)) {
     for (const view of scene.views) {
       for (const track of view.tracks) {
-        test(`${id} ${view.id}/${track.id}: every step is readable`, async ({ page }) => {
+        test(`${name} ${view.id}/${track.id}: every step is readable`, async ({ page }) => {
           // Tall enough to hold a whole drawing, which the contrast check needs.
           await page.setViewportSize({ width: page.viewportSize()?.width ?? 1440, height: 1300 });
-          await openScene(page, `${HOME[id] ?? ''}#${stepHash(scene, { view: view.id, track: track.id, index: 0 })}`);
+          const figure = await openScene(page, `${home(name)}#${stepHash(scene, { view: view.id, track: track.id, index: 0 })}`);
           await page.evaluate(() => document.fonts.ready);
+          const id = name.toLowerCase();
           const problems: string[] = [];
           for (const [index, step] of track.steps.entries()) {
             const hash = stepHash(scene, { view: view.id, track: track.id, index });
             await page.evaluate((h) => (location.hash = h), hash);
-            await expect(page.locator(title)).toContainText(step.title);
-            for (const p of await page.evaluate(findLayoutProblems)) problems.push(`${step.id}: ${p}`);
+            await expect(figure.locator(title)).toContainText(step.title);
+            for (const p of await page.evaluate(findLayoutProblems, id)) problems.push(`${step.id}: ${p}`);
             for (const theme of ['light', 'dark']) {
               await page.evaluate((t) => (document.documentElement.dataset['theme'] = t), theme);
-              for (const p of await page.evaluate(findPaleText)) problems.push(`${step.id}: ${p}`);
+              for (const p of await page.evaluate(findPaleText, id)) problems.push(`${step.id}: ${p}`);
             }
           }
           expect(problems).toEqual([]);
