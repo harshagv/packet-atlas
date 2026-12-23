@@ -181,7 +181,10 @@ test('the CIDR calculator answers, compares and explains bad input', async ({ pa
   await expect(page.locator('#cidr-result')).toContainText('No overlap');
   await page.getByLabel('Does it overlap with').fill('172.16.0.0/16');
   await expect(page.locator('#cidr-result')).toContainText('172.16.4.0/23 lies inside 172.16.0.0/16');
+  const before = await facts.boundingBox();
   await page.getByLabel('Address and prefix').fill('172.16.5.300/23');
+  await expect(facts).toContainText('Network–');
+  expect((await facts.boundingBox())?.height, 'a typing error does not move the page').toBeCloseTo(before?.height ?? 0, 0);
   await expect(page.locator('#cidr-one-help')).toHaveClass('cidr-error');
   await expect(page.getByLabel('Address and prefix')).toHaveAttribute('aria-invalid', 'true');
 });

@@ -20,6 +20,9 @@ function facts(block: Block): [string, string][] {
   ];
 }
 
+/** Shown while the input is wrong, so that a typing error does not move the page. */
+const NO_FACTS: [string, string][] = ['Network', 'Mask', 'Broadcast', 'Usable range', 'Addresses', 'Usable', 'Free in an AWS or Azure subnet', 'Kind'].map((name) => [name, '–']);
+
 function compare(a: Block, b: Block): string {
   const [x, y] = [formatCidr(a), formatCidr(b)];
   if (x === y) return `They are the same block, ${x}.`;
@@ -49,14 +52,12 @@ export default function CidrCalculator() {
         </p>
       </div>
       <dl class="cidr-facts" aria-live="polite">
-        {block
-          ? facts(block).map(([name, value]) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))
-          : null}
+        {(block ? facts(block) : NO_FACTS).map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
       </dl>
       <div class="cidr-field">
         <label for="cidr-two">Does it overlap with</label>
