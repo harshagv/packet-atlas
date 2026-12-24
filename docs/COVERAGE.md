@@ -2,7 +2,7 @@
 
 Where each source goes, and what was wrong or missing in it. Sources were used for facts and coverage only. No wording, structure or image was copied.
 
-Read on 2026-12-22 and 2026-12-23. The Cloudflare pages were read on 2026-12-24, and the AWS slides on 2026-12-25.
+Read on 2026-12-22 and 2026-12-23. The Cloudflare pages were read on 2026-12-24, and the AWS slides and workshop on 2026-12-25.
 
 **Status words**
 
@@ -75,9 +75,9 @@ Because they come from the lessons, these two files cannot show what the lessons
 
 **Cloudflare.** The site refuses automated reading with HTTP 403, and that was respected. On 2026-12-24 the author of this project saved all 20 pages by hand, and they were compared with the lessons. Most of their content was already covered from RFCs and other primary sources. The table names what was added, each time checked against a primary source where there is one. The errors in the pages are listed in [FACT_CHECKS.md](FACT_CHECKS.md). The saved pages are not in the repository.
 
-## AWS slides
+## AWS slides and workshop
 
-Four slide decks by AWS on web application protection, added by the author of this project on 2026-12-25. All four were read whole. They are not in this repository, and nothing was copied from them. Lesson 18 and A27 were written from the AWS documentation. The decks showed which topics matter.
+Four slide decks by AWS on web application protection and the text of one AWS workshop, added by the author of this project on 2026-12-25. All were read whole, except the pictures in the workshop. They are not in this repository, and nothing was copied from them. Lesson 18 and A27 were written from the AWS documentation. The decks and the workshop showed which topics matter.
 
 | Source | Status | Lesson | Notes |
 | --- | --- | --- | --- |
@@ -85,7 +85,8 @@ Four slide decks by AWS on web application protection, added by the author of th
 | Best practices (4 slides) | Read | 18 | Puts rate limits and address lists before the Anti-DDoS rules. The [developer guide](https://docs.aws.amazon.com/waf/latest/developerguide/waf-managed-protections-best-practices.html) and the WAF deck want Anti-DDoS near the top, because it must see all the traffic. Lesson 18 follows the guide. |
 | WAF deep dive (52 slides) | Read | 18, 16 | Shows "Elastic Load Balancer" as a place for a web ACL. Of the common load balancers, only the Application Load Balancer can have one. Misspells the React2Shell rule. Its name is `ReactJSRCE_BODY`. |
 | Shield Advanced (33 slides) | Read | 18, 17 | Names the automatic defence on layer 7 as a step of the setup, and says elsewhere that it is being replaced. Lesson 18 gives the dates. |
-| Notes from a workshop on network security | Unavailable | none | The file did not arrive with the slides. Its content was not guessed. |
+| Workshop: network defense with AWS Network Firewall and Route 53 DNS Firewall (Word document) | Read | 18, 16 | Added: four layers for the way out, DNS as a way out, how to build a list of allowed names, and which log answers which question. The exercises with an attack tool were left out. Its list of allowed names contains all of `amazonaws.com` and `cloudfront.net`, where anybody can rent space. Lesson 18 warns about that. |
+| Notes from a workshop, a `.md` file | Unavailable | none | It never arrived. It may be the same workshop as the Word document. Its content was not guessed. |
 
 ## Primary sources from section 7 of the brief
 
@@ -118,6 +119,7 @@ Four slide decks by AWS on web application protection, added by the author of th
 | Stateful filtering | Palo Alto, notes | Lesson 16. Lesson 14 has the same table for NAT. |
 | SYN flood | notes | Lesson 6 for the handshake. Lesson 17 for the attack among others. |
 | Amplification | notes | Lesson 17. Lessons 7 and 8 mention it. |
+| The way out (egress) | AWS workshop | Lesson 16 for the idea. Lesson 18 for four layers on AWS. Lesson 8 has DNS filtering. |
 | Web application firewall | Palo Alto, AWS slides | Lesson 16 for the idea. Lesson 18 for a real one, rule by rule. |
 | VPN and Zero Trust | Cloudflare (6 pages) | Lesson 19 for tunnels. Lesson 20 for access. |
 | SPF, DKIM and DMARC | Cloudflare (4 pages) | Lesson 21 |

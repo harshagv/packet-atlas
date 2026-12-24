@@ -150,7 +150,7 @@ The aim is to stop <Term id="lateral-movement">lateral movement</Term>. An attac
 
 Most rule sets are strict about what comes in and allow everything out. But nearly every attack needs the way out: to download tools, to receive commands, and to send away data. <Term id="egress-filtering">Egress filtering</Term> allows only what a server really needs. For a payment service this may be one database, one partner and DNS. Then a break-in is much less useful, and every refused attempt is an alarm.
 
-Since many services share changing addresses, rules by address go stale quickly. A forward proxy that allows names is easier to maintain. DNS itself needs attention too: if a server may ask any resolver on the internet, data can leave inside the questions.
+Since many services share changing addresses, rules by address go stale quickly. A forward proxy that allows names is easier to maintain. DNS itself needs attention too: if a server may ask any resolver on the internet, data can leave inside the questions. [Web protection on AWS](/lessons/aws-web-protection/#the-way-out) shows four layers for this direction, and what gets past each one.
 
 ## For software engineers
 

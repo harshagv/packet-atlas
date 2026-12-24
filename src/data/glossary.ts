@@ -74,6 +74,7 @@ export const GLOSSARY: Record<string, GlossaryTerm> = {
   'dmarc-alignment': term('email-security', 'Alignment (DMARC)', 'The domain that passed SPF or DKIM fits the domain in the From line.', 'identifier alignment'),
   dnat: term('nat', 'DNAT', 'Changing the destination address of a packet, usually to publish an internal server.', 'destination NAT port forwarding'),
   'dns-filtering': term('dns', 'DNS filtering', 'A resolver compares names with a list of bad ones and gives no real answer for those. Also called protective DNS.', 'protective DNS blocklist RPZ'),
+  'dns-tunnel': term('aws-web-protection', 'DNS tunnel', 'Data that is hidden in the names of DNS questions. It leaves a network that allows nothing but DNS.', 'dns tunneling exfiltration'),
   dnssec: term('dns', 'DNSSEC', 'Signatures on DNS records. A resolver that checks them can tell a forged answer from a real one. It does not hide anything.', 'DNS Security Extensions'),
   doh: term('dns', 'DNS over HTTPS (DoH)', 'DNS queries sent inside HTTPS on port 443, so they look like other web traffic.', 'encrypted DNS'),
   dom: term('web-request', 'DOM', 'The tree of elements a browser builds from HTML.', 'Document Object Model'),
