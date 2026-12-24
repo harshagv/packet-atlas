@@ -32,11 +32,11 @@ Because they come from the lessons, these two files cannot show what the lessons
 | 6 Routing | 5 | 6 The browser | 15 |
 | 7 UDP and QUIC | 7 | 7 Firewalls | 16 |
 | 8 DNS | 8 | 8 DDoS | 17 |
-| 9 HTTP | 9 | 9 VPN and enterprise networks | 19 |
-| 10 Proxies, load balancers, CDN | 13 | 10 Zero Trust | 20 |
-| 11 NAT | 14 | 11 Email | 21 |
-| 12 Linux and Kubernetes | 22, 23 | 12 Kubernetes | 23 |
-| 13 Troubleshooting toolkit | 24 | 13 Evidence and cases | 24 |
+| 9 HTTP | 9 | 9 VPN and enterprise networks | 18 |
+| 10 Proxies, load balancers, CDN | 13 | 10 Zero Trust | 19 |
+| 11 NAT | 14 | 11 Email | 20 |
+| 12 Linux and Kubernetes | 21, 22 | 12 Kubernetes | 22 |
+| 13 Troubleshooting toolkit | 25 | 13 Evidence and cases | 25 |
 
 **The CIDR examples.** All worked examples in section 4 of the networking guide are tested in `tests/unit/cidr.test.ts`, next to those of lesson 4. Python's `ipaddress` module gives the same numbers.
 
