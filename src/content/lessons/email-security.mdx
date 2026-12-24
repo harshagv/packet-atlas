@@ -2,7 +2,7 @@
 description: How mail travels, why anybody can write any sender, how SPF, DKIM and DMARC catch it together, and how to switch them on without losing mail.
 minutes: 18
 checked: 2026-12-23
-keywords: [email, smtp, spf, dkim, dmarc, alignment, spoofing, phishing, spam, bec, business email compromise, envelope from, return-path, mail from, arc, mta-sts, tls-rpt, bimi, attachment, malware, p=none, p=quarantine, p=reject, selector, forwarding, mailing list, null mx]
+keywords: [email, smtp, spf, dkim, dmarc, alignment, spoofing, phishing, spam, bec, business email compromise, envelope from, return-path, mail from, arc, mta-sts, tls-rpt, bimi, attachment, malware, p=none, p=quarantine, p=reject, selector, forwarding, mailing list, null mx, junk mail, macro, unsubscribe]
 reading:
   - title: 'RFC 9989: Domain-based Message Authentication, Reporting, and Conformance'
     url: https://www.rfc-editor.org/rfc/rfc9989
@@ -25,9 +25,15 @@ reading:
   - title: 'CISA and partners: phishing guidance, stopping the attack cycle at phase one'
     url: https://www.cisa.gov/resources-tools/resources/phishing-guidance-stopping-attack-cycle-phase-one
     note: Practical steps for small and large organisations.
+  - title: 'CISA: recognize and report phishing'
+    url: https://www.cisa.gov/secure-our-world/recognize-and-report-phishing
+    note: One page to pass on to colleagues.
+  - title: 'Microsoft: macros from the internet are blocked by default'
+    url: https://learn.microsoft.com/en-us/microsoft-365-apps/security/internet-macros-blocked
+    note: Which Office programs do it, and how an administrator sets it for everybody.
   - title: 'Cloudflare: what are DMARC, DKIM and SPF?'
     url: https://www.cloudflare.com/learning/email-security/dmarc-dkim-spf/
-    note: Cloudflare Learning Center.
+    note: Cloudflare Learning Center. It leaves out alignment. One aligned pass, SPF or DKIM, is enough for DMARC.
   - title: 'Cloudflare: how to prevent phishing'
     url: https://www.cloudflare.com/learning/email-security/how-to-prevent-phishing/
     note: Cloudflare Learning Center.
@@ -36,7 +42,7 @@ reading:
     note: Cloudflare Learning Center.
   - title: 'Cloudflare: how to stop spam emails'
     url: https://www.cloudflare.com/learning/email-security/how-to-stop-spam-emails/
-    note: Cloudflare Learning Center.
+    note: Cloudflare Learning Center. It says that opening a message informs the sender. That needs remote content, such as an image, to load.
 ---
 
 ## In one minute
@@ -171,7 +177,38 @@ SPF, DKIM and DMARC stop one thing: the use of **your exact domain**. They do no
 
 The last is the most dangerous. Every check passes, and the attacker answers inside a real conversation: "We have a new bank account." The best defence is a rule outside of email. **Changes of payment details are confirmed by phone, with a number that you already had.**
 
-Attachments deserve their own rules. The name says nothing about the content, so mail gateways look at the real type, block programs and scripts, open archives, and run unknown files in an isolated machine first. Archives with a password are popular with attackers because the scanner cannot look inside.
+### Signs of a false message
+
+None of these proves anything alone. Each is a reason to slow down.
+
+- **It hurries you.** The account closes today, or the boss needs it before the meeting.
+- **It asks for a secret or for money:** a password, a code, a payment, gift cards.
+- **You did not expect it,** or it does not sound like the person who seems to write.
+- **The address does not fit the name,** or it is only nearly right.
+- **A link leads somewhere else than its text says.** Rest the pointer on it and read the real address.
+
+Good spelling is not a sign of honesty. Anybody can produce a perfect text in any language. And a message without any of these signs can still be false. If you are not sure, do not use the links or numbers in it. Type the address of the site yourself, or call.
+
+### Spam
+
+<Term id="spam">Spam</Term> is mail in bulk that nobody asked for. Some of it is advertising, and some is fraud. The filter of the receiver adds up many hints: the history of the sending address and domain, the three checks from above, the content, and how many people have marked similar messages.
+
+So mark spam as spam, and do not only delete it. Use "unsubscribe" only with senders that you know. With others, the click tells them that somebody reads this mailbox. Loading images from the web can tell them the same, and many mail programs let you switch that off.
+
+### Attachments
+
+The name says nothing about the content, so mail gateways look at the real type, block programs and scripts, open archives, and run unknown files in an isolated machine first. No gateway finds everything. Know what each kind can do:
+
+- **Programs and scripts** do whatever they like. There is hardly ever a good reason to mail one.
+- **Office files with macros:** a macro is a program too. A text that explains how to switch macros on is a warning sign.
+- **PDF and HTML files:** a PDF often only carries a link to a false page. An HTML file can be the false page itself.
+- **Archives and disk images** hide what is inside. With a password, the scanner cannot look either.
+
+<Note title="Vendor facts, checked on 2026-12-24">
+**Microsoft** began to block macros in Office files from the internet in 2022. Office on Windows does this by default. A user can still remove the block from a single file, and that is what attackers ask for.
+</Note>
+
+If people share files through a service with a login, an attachment becomes something unusual, and that helps everybody to notice a false one.
 
 ## For software engineers
 
