@@ -1,0 +1,92 @@
+---
+import LayerStack from '../../components/LayerStack.astro';
+import Base from '../../layouts/Base.astro';
+import { CASE_COUNT, QUICK } from '../../data/cases';
+import { GLOSSARY } from '../../data/glossary';
+import { LESSONS, PARTS, PATHS, PATH_IDS } from '../../data/lessons';
+import { SITE } from '../../data/site';
+import { LAYERS } from '../../engine/layers';
+import { LAYER_IDS } from '../../engine/types';
+import { writtenLessons } from '../../lib/lessons';
+import { href } from '../../lib/paths';
+
+const minutes = new Map((await writtenLessons()).map((w) => [w.lesson.slug, w.entry.data.minutes]));
+const parts = PARTS.map((part, i) => ({ ...part, id: `part-${i + 1}`, lessons: LESSONS.filter((l) => l.number >= part.from && l.number <= part.to) }));
+---
+<Base title={`Contents | ${SITE.name}`} description={`All ${LESSONS.length} networking lessons in ${PARTS.length} parts, with a route for software engineers, a route for security engineers and a filter for each layer.`}>
+  <div class="index wrap">
+    <h1>Contents</h1>
+    <p class="index-intro">
+      {LESSONS.length} lessons in {PARTS.length} parts. Read them in order, or follow the route for your work. You can also show only the lessons about one layer.
+    </p>
+
+    <form id="filters" class="filters needs-js" aria-label="Filter lessons">
+      <fieldset class="segments">
+        <legend>Route</legend>
+        <label><input type="radio" name="path" value="" checked /><span>All lessons</span></label>
+        {PATH_IDS.map((id) => <label><input type="radio" name="path" value={id} /><span>{PATHS[id].name}</span></label>)}
+      </fieldset>
+      <fieldset class="segments">
+        <legend>Layer</legend>
+        <label><input type="radio" name="layer" value="" checked /><span>Any</span></label>
+        {LAYER_IDS.map((id) => (
+          <label><input type="radio" name="layer" value={id} /><span class={`layer-pick l-${id}`}>{LAYERS[id].code}</span></label>
+        ))}
+      </fieldset>
+      <p id="filter-count" class="filter-count" role="status"></p>
+    </form>
+
+    <div class="route-key" aria-hidden="true">
+      <span><svg viewBox="0 0 14 14" width="14" height="14"><circle class="stop software" cx="7" cy="7" r="5" /></svg>{PATHS.software.name}</span>
+      <span><svg viewBox="0 0 14 14" width="14" height="14"><rect class="stop security" x="2.5" y="2.5" width="9" height="9" transform="rotate(45 7 7)" /></svg>{PATHS.security.name}</span>
+    </div>
+
+    {parts.map((part) => (
+      <section class="part" aria-labelledby={part.id}>
+        <div class="part-head">
+          <h2 id={part.id}>{part.title}</h2>
+          <p>{part.about}</p>
+        </div>
+        <ol class="lessons" start={part.from}>
+          {part.lessons.map((lesson) => {
+            const on = PATH_IDS.filter((id) => PATHS[id].lessons.includes(lesson.number));
+            const time = minutes.get(lesson.slug);
+            return (
+              <li class:list={['lesson-row', time ? 'ready' : 'planned']} data-lesson={lesson.slug} data-paths={on.join(' ')} data-layers={lesson.layers.join(' ')}>
+                <span class="routes">
+                  <svg viewBox="0 0 44 20" width="44" height="20" aria-hidden="true">
+                    {on.includes('software') && <circle class="stop software" cx="11" cy="10" r="6.5" />}
+                    {on.includes('security') && <rect class="stop security" x="27.5" y="4.5" width="11" height="11" transform="rotate(45 33 10)" />}
+                  </svg>
+                  <span class="visually-hidden">{on.length ? `Route: ${on.map((id) => PATHS[id].name).join(', ')}.` : 'Not on a route.'}</span>
+                </span>
+                <span class="lesson-number">{lesson.number}</span>
+                <span class="lesson-text">
+                  <span class="lesson-title">
+                    {time ? <a href={href(`/lessons/${lesson.slug}/`)}>{lesson.title}</a> : lesson.title}
+                    {!time && <span class="lesson-flag">Planned</span>}
+                    <span class="lesson-flag done-flag" hidden>Done</span>
+                  </span>
+                  <span class="lesson-summary">{lesson.summary}</span>
+                </span>
+                <span class="lesson-meta">
+                  <LayerStack layers={lesson.layers} />
+                  {time && <span class="lesson-time">{time} min</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    ))}
+
+    <section class="index-more" aria-labelledby="more">
+      <h2 id="more">Beside the lessons</h2>
+      <ul>
+        <li><a href={href('/cases/')}>Casebook</a> <span>{CASE_COUNT} broken networks with hints and answers, and {QUICK.length} quick questions.</span></li>
+        <li><a href={href('/glossary/')}>Glossary</a> <span>{Object.keys(GLOSSARY).length} terms, each in a sentence or two.</span></li>
+        <li><a href={`${SITE.repo}/tree/main/labs`}>Labs on GitHub</a> <span>Scripts that build a small network on your own machine: certificates, namespaces, VLANs and Kubernetes.</span></li>
+      </ul>
+    </section>
+  </div>
+</Base>

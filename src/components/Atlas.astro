@@ -1,0 +1,172 @@
+---
+import { LAYERS } from '../engine/layers';
+import { LAYER_IDS, type LayerId } from '../engine/types';
+import {
+  faces, frameAt, lay, LOWEST, NAMES, nameSpot, NARROW, PATH_V, pillar, PLANE, slabsOf, slotOf, spot, STILLS, STILL_TEXT, STOPS, TRAFFIC, WIDE,
+  type Projection,
+} from '../lib/atlas';
+import { href } from '../lib/paths';
+
+/** Five maps of one journey, one for each layer. src/lib/atlas.ts explains the drawing. */
+
+const QUESTIONS: Record<LayerId, string> = {
+  l7: 'What does it ask for?',
+  tls: 'Who may read it?',
+  l4: 'Which program is it for?',
+  l3: 'Which machine, and which way?',
+  l2: 'Which device is next?',
+};
+
+const first = frameAt(0);
+const at = (id: string): number => STOPS.find((s) => s.id === id)?.u ?? 0;
+const across = Array.from({ length: 7 }, (_, i) => (i + 1) * 80);
+const along = [60, 120, 180];
+const V = PATH_V;
+const mesh = [[236, V, 282, 184], [282, 184, 372, 204], [372, 204, 462, 176], [462, 176, 502, V], [502, V, 444, 28], [444, 28, 348, 22], [348, 22, 326, V], [372, 204, 412, V], [412, V, 444, 28], [282, 184, 326, V]];
+const others = [[282, 184], [372, 204], [462, 176], [444, 28], [348, 22]];
+const hops = STOPS.slice(1).map((s, i) => ({ from: STOPS[i]?.u ?? 0, to: s.u, opened: s.reads < LOWEST, before: (STOPS[i]?.reads ?? 0) < LOWEST }));
+
+const draws = [WIDE, NARROW].map((p) => ({
+  p,
+  wide: p.name === 'wide',
+  side: faces(p),
+  stills: STILLS.map((s) => ({ slot: slotOf(s.level), answered: s.answered, slabs: slabsOf({ ...s, alpha: 1 }).reverse().map((slab) => ({ ...slab, ...spot(p, s.u, PATH_V, slab.level, slab.lift) })) })),
+  now: LAYER_IDS.map((layer) => ({ layer, ...spot(p, first.u, PATH_V, 0) })).reverse(),
+}));
+
+/** Text that lies on a map. The second row of the matrix is turned, because v points away from the reader. */
+const flat = (u: number, v: number): string => `matrix(1 0 0 -1 ${u} ${v})`;
+const onTop = (p: Projection): string => `matrix(${p.ux} ${p.uy} ${-p.vx} ${-p.vy} 0 ${-p.slab})`;
+---
+<div class="atlas" id="atlas">
+<div class="atlas-parts">
+  <div class="atlas-draw">
+    <p class="visually-hidden">
+      A drawing of five maps, one above the other, one for each layer. A request starts at a laptop on the highest map. It sinks to the lowest and gains a header on every map.
+      It crosses the network to a switch, a router, the internet, a load balancer and a server. A switch reads only the lowest header. A router reads two. The load balancer and the server read all of them.
+    </p>
+    {draws.map(({ p, wide, side, stills, now }) => (
+      <svg class={`atlas-svg atlas-${p.name}`} viewBox={`0 0 ${p.width} ${p.height}`} data-projection={p.name} aria-hidden="true">
+        <defs>
+          <pattern id={`atlas-hatch-${p.name}`} width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path class="tube-hatch" d="M0 0V9" /></pattern>
+        </defs>
+        {[...LAYER_IDS.keys()].reverse().map((level) => {
+          const id = LAYER_IDS[level] ?? 'l7';
+          return (
+            <>
+              <g class={`sheet sheet-${level} l-${id}`} data-level={level}>
+                <g class="flat" transform={lay(p, level)}>
+                  <rect class="sheet-fill" width={PLANE.w} height={PLANE.d} />
+                  {across.map((u) => <path class="grid" d={`M${u} 0V${PLANE.d}`} />)}
+                  {along.map((v) => <path class="grid" d={`M0 ${v}H${PLANE.w}`} />)}
+                  <rect class="sheet-edge" width={PLANE.w} height={PLANE.d} />
+                  <path class="sheet-key" d={`M0 0H${PLANE.w}`} />
+
+                  {id === 'l7' && (
+                    <>
+                      <path class="road" d={`M${at('laptop')} ${PATH_V}H${at('server')}`} />
+                      <rect class="node" x={at('laptop') - 34} y={PATH_V - 32} width="68" height="64" rx="8" />
+                      <circle class="node" cx={at('balancer')} cy={PATH_V} r="22" />
+                      <rect class="node" x={at('server') - 34} y={PATH_V - 32} width="68" height="64" rx="8" />
+                      {wide && <text class="on-map" transform={flat(178, 112)}>https://www.example.com/</text>}
+                    </>
+                  )}
+                  {id === 'tls' && (
+                    <>
+                      <rect class="tube" x={at('laptop') - 30} y={PATH_V - 34} width={at('balancer') - at('laptop') + 60} height="68" rx="34" />
+                      <rect x={at('laptop') - 30} y={PATH_V - 34} width={at('balancer') - at('laptop') + 60} height="68" rx="34" fill={`url(#atlas-hatch-${p.name})`} />
+                      <path class="road off" d={`M${at('balancer') + 34} ${PATH_V}H${at('server')}`} />
+                      <circle class="node" cx={at('server')} cy={PATH_V} r="11" />
+                    </>
+                  )}
+                  {id === 'l4' && (
+                    <>
+                      <path class="road dashed" d={`M${at('laptop')} ${PATH_V}H${at('balancer')}`} />
+                      <path class="road dashed" d={`M${at('balancer')} ${PATH_V}H${at('server')}`} />
+                      {['laptop', 'balancer', 'server'].map((s) => <circle class="node" cx={at(s)} cy={PATH_V} r="22" />)}
+                      {wide && <text class="on-map" transform={flat(96, 114)}>port 51514</text>}
+                      {wide && <text class="on-map" transform={flat(392, 114)}>port 443</text>}
+                    </>
+                  )}
+                  {id === 'l3' && (
+                    <>
+                      <rect class="area" x="12" y="14" width="252" height="208" rx="18" />
+                      <rect class="area" x="476" y="14" width="152" height="208" rx="18" />
+                      {mesh.map(([a, b, c, d]) => <path class="lane" d={`M${a} ${b}L${c} ${d}`} />)}
+                      <path class="road" d={`M${at('laptop')} ${PATH_V}H${at('server')}`} />
+                      {others.map(([u, v]) => <circle class="node small" cx={u} cy={v} r="9" />)}
+                      {STOPS.filter((s) => s.reads < LOWEST).map((s) => <circle class="node" cx={s.u} cy={PATH_V} r="16" />)}
+                      {wide && <text class="on-map" transform={flat(28, 192)}>192.168.1.0/24</text>}
+                      {wide && <text class="on-map" transform={flat(484, 190)}>203.0.113.0/24</text>}
+                    </>
+                  )}
+                  {id === 'l2' && (
+                    <>
+                      <path class="lane" d={`M104 196L${at('switch')} ${PATH_V}L172 20`} />
+                      <circle class="node small" cx="104" cy="196" r="10" />
+                      <circle class="node small" cx="172" cy="20" r="10" />
+                      {hops.map((h) => <path class="road" d={`M${h.from + (h.before ? 21 : 0)} ${PATH_V}H${h.to - (h.opened ? 21 : 0)}`} />)}
+                      {STOPS.map((s) => <circle class:list={['node', s.id === 'switch' && 'small']} cx={s.u} cy={PATH_V} r="16" />)}
+                    </>
+                  )}
+                  {TRAFFIC.map((dot, i) => dot.level === level && <circle class="traffic" data-traffic={i} cx="-99" cy="-99" r="6" />)}
+                </g>
+              </g>
+              <g class="slot" data-slot={level}>
+                {level > 0 && STOPS.filter((s) => s.reads < level).map((s) => <path class="pillar" data-u={s.u} data-below={level} d={pillar(p, s.u, level)} />)}
+                {stills.filter((s) => s.slot === level).map((s) => (
+                  <g class="held">
+                    {s.slabs.map((slab) => (
+                      <g class={`slab l-${slab.layer}`} transform={`translate(${slab.x} ${slab.y})`}>
+                        <path class="face front" d={side.front} /><path class="face side" d={side.side} /><path class="face top" d={side.top} />
+                        {wide && slab.layer === 'l7' && <text class="slab-text" transform={onTop(p)} y="6" text-anchor="middle">{s.answered ? '200 OK' : 'GET /'}</text>}
+                      </g>
+                    ))}
+                  </g>
+                ))}
+                {level === 0 && (
+                  <g class="traveller">
+                    {now.map((slab) => (
+                      <g class={`slab l-${slab.layer}`} data-slab={slab.layer} transform={`translate(${slab.x} ${slab.y})`} opacity={slab.layer === 'l7' ? 1 : 0}>
+                        <path class="face front" d={side.front} /><path class="face side" d={side.side} /><path class="face top" d={side.top} />
+                        {wide && slab.layer === 'l7' && <text class="slab-text" transform={onTop(p)} y="6" text-anchor="middle">GET /</text>}
+                      </g>
+                    ))}
+                  </g>
+                )}
+              </g>
+            </>
+          );
+        })}
+        {NAMES.map(({ name, u, stops }) => {
+          const { x, y } = nameSpot(p, u);
+          return (
+            <g class="place" data-stops={stops.join(' ')} data-u={u} transform={`translate(${x} ${y})`}>
+              <path d={wide ? 'M0 5V14' : 'M0 3V8'} />
+              <text y={wide ? 32 : 20} text-anchor="middle">{name}</text>
+            </g>
+          );
+        })}
+        {!wide && LAYER_IDS.map((id, level) => <text class="sheet-code" x="1" y={spot(p, 0, 0, level).y - 26}>{LAYERS[id].code}</text>)}
+      </svg>
+    ))}
+  </div>
+  <div class="atlas-foot">
+    <button type="button" class="atlas-play needs-js" id="atlas-play">
+      <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path class="when-moving" d="M5 3.5h3v11H5z M10.5 3.5h3v11h-3z" /><path class="when-still" d="M5 3.5v11l9-5.5z" /></svg>
+      <span>Play</span>
+    </button>
+    <span id="atlas-says">{STILL_TEXT}</span>
+  </div>
+  <ol class="atlas-layers">
+    {LAYER_IDS.map((id) => (
+      <li class={`l-${id}`}>
+        <a href={href(`/lessons/?layer=${id}`)} data-layer={id}>
+          <span class="atlas-layer"><b>{LAYERS[id].code}</b> {LAYERS[id].name}</span>
+          <span class="atlas-question">{QUESTIONS[id]}</span>
+        </a>
+      </li>
+    ))}
+  </ol>
+</div>
+</div>

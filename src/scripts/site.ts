@@ -226,10 +226,11 @@ const openTarget = (): void => {
 openTarget();
 addEventListener('hashchange', openTarget);
 
-/* The lesson index: one path, one layer, or everything. */
+/* The contents page: one path, one layer, or everything. A link can ask for either. */
 const filters = document.querySelector<HTMLFormElement>('#filters');
 if (filters) {
   const rows = [...document.querySelectorAll<HTMLElement>('[data-paths]')];
+  const parts = [...document.querySelectorAll<HTMLElement>('.part')];
   const count = $('filter-count');
   const apply = (): void => {
     const data = new FormData(filters);
@@ -242,13 +243,24 @@ if (filters) {
       row.hidden = !fits;
       if (fits) shown += 1;
     }
+    for (const part of parts) part.hidden = !part.querySelector('[data-paths]:not([hidden])');
     if (count) count.textContent = shown === rows.length ? `All ${shown} lessons` : `${shown} of ${rows.length} lessons`;
-    save('path', path);
   };
-  const saved = load('path');
-  const radio = saved && filters.querySelector<HTMLInputElement>(`input[name="path"][value="${CSS.escape(saved)}"]`);
-  if (radio) radio.checked = true;
-  filters.addEventListener('change', apply);
+  const asked = new URLSearchParams(location.search);
+  const pick = (name: string, value: string | null | undefined): void => {
+    const radio = value ? filters.querySelector<HTMLInputElement>(`input[name="${name}"][value="${CSS.escape(value)}"]`) : null;
+    if (radio) radio.checked = true;
+  };
+  pick('layer', asked.get('layer'));
+  // Someone who follows a link to one layer wants all of it, not only what is on their route.
+  if (!asked.has('layer')) pick('path', asked.get('path') ?? load('path'));
+  if (asked.has('path')) save('path', String(new FormData(filters).get('path') ?? ''));
+  filters.addEventListener('change', () => {
+    save('path', String(new FormData(filters).get('path') ?? ''));
+    // What the link asked for no longer holds, and a reload should not bring it back.
+    if (location.search) history.replaceState(null, '', location.pathname);
+    apply();
+  });
   apply();
 }
 

@@ -1,34 +1,63 @@
 ---
-import Base from '../layouts/Base.astro';
-import LayerStack from '../components/LayerStack.astro';
+import '../styles/home.css';
+import Atlas from '../components/Atlas.astro';
+import BreakIt from '../components/BreakIt.astro';
 import Rich from '../components/Rich.astro';
+import RouteMap from '../components/RouteMap.astro';
+import Terminal from '../components/Terminal.astro';
 import Journey from '../engine/Journey';
-import { LAYERS } from '../engine/layers';
-import { LAYER_IDS } from '../engine/types';
-import { CASE_COUNT } from '../data/cases';
-import { LESSONS, PATHS, PATH_IDS } from '../data/lessons';
+import Base from '../layouts/Base.astro';
+import { CASES, CASE_COUNT } from '../data/cases';
+import { LESSONS } from '../data/lessons';
 import { SITE } from '../data/site';
-import { href } from '../lib/paths';
 import { writtenLessons } from '../lib/lessons';
+import { href } from '../lib/paths';
+import { SCENES } from '../scenes';
 import { A1 } from '../scenes/A1-web-request';
 
-const written = new Set((await writtenLessons()).map((w) => w.lesson.slug));
 const journey = A1.views[0].tracks[0].steps;
+const minutes = new Map((await writtenLessons()).map((w) => [w.lesson.slug, w.entry.data.minutes]));
+const example = CASES.flatMap((group) => group.cases).find((c) => c.id === 'ping-but-no-page');
+if (!example?.shown) throw new Error('The home page shows a case that does not exist');
 ---
 <Base title={`${SITE.name}: networking, one packet at a time`} description={SITE.description}>
   <section class="hero wrap">
-    <h1>Follow one packet.</h1>
     <div class="hero-text">
+      <h1>Networking, one packet at a time</h1>
       <p>
-        It leaves a browser as one line of text. By the time it reaches the server it has been encrypted, numbered, addressed and rewritten along the way.
+        {SITE.name} is a free course for software engineers and security engineers. It explains what happens to a packet on every layer, how each layer is attacked and defended, and how to find the fault when a connection breaks.
       </p>
-      <p>Scroll to move it. {SITE.name} explains each step to the people who write software and the people who defend it.</p>
-      <p class="hero-links"><a class="btn solid" href={href('/lessons/web-request/')}>Start with lesson 1</a> <a class="btn" href="#lessons">See all lessons</a></p>
+      <p>An atlas shows one place on many maps. This one shows one journey on five: each layer sees the same packet and asks a different question about it.</p>
+      <p class="hero-links"><a class="btn solid" href={href('/lessons/web-request/')}>Start with lesson 1</a> <a class="btn" href={href('/lessons/')}>See the contents</a></p>
+      <p class="hero-small">{LESSONS.length} lessons, {Object.keys(SCENES).length} animations and {CASE_COUNT} broken networks to repair. No account and no trackers.</p>
     </div>
+    <Atlas />
   </section>
 
-  <section class="journey wrap" aria-labelledby="journey-title">
-    <h2 id="journey-title" class="visually-hidden">One request, layer by layer</h2>
+  <section class="intro wrap" aria-labelledby="break-title">
+    <h2 id="break-title">Learn how it works by breaking it</h2>
+    <p class="intro-lead">
+      Almost every animation here has a switch that breaks something. Try it on one request for one page. Choose a fault, and see where the request stops, what the browser shows, and which command proves it.
+    </p>
+    <BreakIt />
+  </section>
+
+  <section class="intro wrap" id="lessons" aria-labelledby="routes-title">
+    <h2 id="routes-title">{LESSONS.length} lessons, two routes</h2>
+    <p class="intro-lead">
+      Each lesson takes about 20 minutes: the idea in one minute, an animation you can stop and step through, commands for your own machine, and what to do when it breaks. Read all of them in order, or follow the route for your work.
+    </p>
+    <RouteMap minutes={minutes} />
+  </section>
+
+  <section class="journey-intro wrap" aria-labelledby="journey-title">
+    <h2 id="journey-title">Follow one packet</h2>
+    <p>
+      Now the journey from the top of this page, slowly. A request leaves a browser as one line of text. By the time it reaches the server it has been encrypted, numbered, addressed and rewritten along the way. Scroll to move it.
+    </p>
+  </section>
+
+  <section class="journey wrap" aria-label="One request, layer by layer">
     <ol class="journey-steps" id="journey">
       {journey.map((step, i) => (
         <li>
@@ -50,67 +79,20 @@ const journey = A1.views[0].tracks[0].steps;
     <p><a class="btn" href={href('/lessons/web-request/')}>Open the full animation</a></p>
   </section>
 
-  <section class="index wrap" id="lessons" aria-labelledby="lessons-title">
-    <h2 id="lessons-title">Twenty-three lessons, two routes</h2>
-    <p class="index-intro">
-      Read them in order, or follow the route for your work. Each lesson takes about 20 minutes and has an animation that you can stop, step through and break.
-    </p>
-
-    <form id="filters" class="filters needs-js" aria-label="Filter lessons">
-      <fieldset class="segments">
-        <legend>Route</legend>
-        <label><input type="radio" name="path" value="" checked /><span>All lessons</span></label>
-        {PATH_IDS.map((id) => <label><input type="radio" name="path" value={id} /><span>{PATHS[id].name}</span></label>)}
-      </fieldset>
-      <fieldset class="segments">
-        <legend>Layer</legend>
-        <label><input type="radio" name="layer" value="" checked /><span>Any</span></label>
-        {LAYER_IDS.map((id) => (
-          <label><input type="radio" name="layer" value={id} /><span class={`layer-pick l-${id}`}>{LAYERS[id].code}</span></label>
-        ))}
-      </fieldset>
-      <p id="filter-count" class="filter-count" role="status"></p>
-    </form>
-
-    <div class="route-key" aria-hidden="true">
-      <span><svg viewBox="0 0 14 14" width="14" height="14"><circle class="stop software" cx="7" cy="7" r="5" /></svg>{PATHS.software.name}</span>
-      <span><svg viewBox="0 0 14 14" width="14" height="14"><rect class="stop security" x="2.5" y="2.5" width="9" height="9" transform="rotate(45 7 7)" /></svg>{PATHS.security.name}</span>
+  <section class="intro wrap" aria-labelledby="cases-title">
+    <h2 id="cases-title">Then repair one yourself</h2>
+    <div class="home-case">
+      <div>
+        <p class="intro-lead">
+          The casebook has {CASE_COUNT} broken networks. Each begins with what you would see. Hints come one at a time, and every answer has a command that proves it.
+        </p>
+        <p>This is one of them. <Rich text={example.story} /> Is that right?</p>
+        <p class="hero-links"><a class="btn" href={href(`/cases/#${example.id}`)}>Solve this case</a> <a class="btn" href={href('/cases/')}>Open the casebook</a></p>
+      </div>
+      <Terminal command={example.shown.command} output={example.shown.output} />
     </div>
-
-    <ol class="lessons">
-      {LESSONS.map((lesson) => {
-        const on = PATH_IDS.filter((id) => PATHS[id].lessons.includes(lesson.number));
-        const ready = written.has(lesson.slug);
-        return (
-          <li class:list={['lesson-row', ready ? 'ready' : 'planned']} data-lesson={lesson.slug} data-paths={on.join(' ')} data-layers={lesson.layers.join(' ')}>
-            <span class="routes">
-              <svg viewBox="0 0 44 20" width="44" height="20" aria-hidden="true">
-                {on.includes('software') && <circle class="stop software" cx="11" cy="10" r="6.5" />}
-                {on.includes('security') && <rect class="stop security" x="27.5" y="4.5" width="11" height="11" transform="rotate(45 33 10)" />}
-              </svg>
-              <span class="visually-hidden">{on.length ? `Route: ${on.map((id) => PATHS[id].name).join(', ')}.` : 'Not on a route.'}</span>
-            </span>
-            <span class="lesson-number">{lesson.number}</span>
-            <span class="lesson-text">
-              <span class="lesson-title">
-                {ready ? <a href={href(`/lessons/${lesson.slug}/`)}>{lesson.title}</a> : lesson.title}
-                {!ready && <span class="lesson-flag">Planned</span>}
-                <span class="lesson-flag done-flag" hidden>Done</span>
-              </span>
-              <span class="lesson-summary">{lesson.summary}</span>
-            </span>
-            <LayerStack layers={lesson.layers} />
-          </li>
-        );
-      })}
-    </ol>
   </section>
-
-  <section class="journey-end wrap">
-    <h2>Then try to repair something.</h2>
-    <p>
-      The casebook has {CASE_COUNT} broken networks. Each begins with what you would see: an error, a slow page, a line in a log. Hints come one at a time, and every answer has a command that proves it.
-    </p>
-    <p><a class="btn" href={href('/cases/')}>Open the casebook</a></p>
-  </section>
+  <script>
+    import '../scripts/home';
+  </script>
 </Base>

@@ -1,0 +1,73 @@
+---
+import { CHECKS, FAULTS, FIRST_FAULT } from '../data/faults';
+import { lessonBySlug } from '../data/lessons';
+import { href } from '../lib/paths';
+import Terminal from './Terminal.astro';
+
+/** One request, one fault. Without JavaScript, all of them are listed one below the other. */
+const status = (check: number, stops: number | undefined): 'works' | 'fails' | 'never' =>
+  stops === undefined || check < stops ? 'works' : check === stops ? 'fails' : 'never';
+const WORDS = { works: 'works', fails: 'fails here', never: 'never reached' };
+const MARKS = { works: 'M3.5 9.5l3.6 3.6 7.4-8', fails: 'M4.5 4.5l9 9M13.5 4.5l-9 9', never: 'M5 9h8' };
+---
+<div class="breaker" id="breaker">
+  <form class="needs-js" aria-label="Choose a fault">
+    <fieldset class="segments">
+      <legend>What is broken?</legend>
+      {FAULTS.map((f) => (
+        <label class:list={[f.stops !== undefined && 'bad']}><input type="radio" name="fault" value={f.id} checked={f.id === FIRST_FAULT} /><span>{f.label}</span></label>
+      ))}
+    </fieldset>
+  </form>
+  <p class="visually-hidden" role="status" id="fault-status"></p>
+
+  <div class="faults">
+    {FAULTS.map((f) => {
+      const lesson = lessonBySlug(f.lesson);
+      const title = f.stops === undefined ? 'Nothing is broken' : f.label;
+      const summary = f.stops === undefined ? 'All four checks work.' : `The request stops at ${CHECKS[f.stops]?.name}.`;
+      return (
+        <section class:list={['fault', f.id === FIRST_FAULT && 'on']} data-fault={f.id} data-summary={summary} aria-label={title}>
+          <h3 class="fault-title">{title}</h3>
+          <div class="checks">
+            <div class={`run stops-${f.stops ?? CHECKS.length - 1}`} aria-hidden="true">
+              <svg viewBox="0 0 22 22" width="22" height="22">
+                <rect class="l-l7" y="0.5" width="7" height="3.4" /><rect class="l-tls" y="4.9" width="10.5" height="3.4" /><rect class="l-l4" y="9.3" width="14" height="3.4" /><rect class="l-l3" y="13.7" width="17.5" height="3.4" /><rect class="l-l2" y="18.1" width="21" height="3.4" />
+              </svg>
+            </div>
+            <ol>
+              {CHECKS.map((check, i) => {
+                const s = status(i, f.stops);
+                return (
+                  <li class={`check-step ${s} l-${check.layer}`}>
+                    <span class="check-mark"><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d={MARKS[s]} /></svg></span>
+                    <span class="check-text"><b>{check.name}</b> {check.does}<span class="check-word">{WORDS[s]}</span></span>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+
+          <div class="fault-body">
+            <div>
+              <p class="fault-label">What you see</p>
+              <div class="page-shot">
+                <p class="page-bar">https://www.example.com</p>
+                <div class:list={['page-body', f.stops === undefined && 'fine']}>
+                  <p class="page-title">{f.page.title}</p>
+                  {f.page.code && <p class="page-code">{f.page.code}</p>}
+                  {f.stops === undefined && <svg viewBox="0 0 240 46" aria-hidden="true"><path d="M0 6H232M0 22H214M0 38H120" /></svg>}
+                </div>
+              </div>
+            </div>
+            <div>
+              <p class="fault-label">What proves it</p>
+              <Terminal command={f.command} output={f.output} />
+            </div>
+          </div>
+          <p class="fault-means">{f.means} <a href={href(`/lessons/${lesson.slug}/`)}>Lesson {lesson.number}: {lesson.title}</a></p>
+        </section>
+      );
+    })}
+  </div>
+</div>

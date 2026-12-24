@@ -1,0 +1,45 @@
+---
+import { LESSONS, PATHS, PATH_IDS, STOP_NAMES } from '../data/lessons';
+import { href } from '../lib/paths';
+
+/** Both routes as lines on a map: across a wide page, down a narrow one. */
+interface Props {
+  minutes: Map<string, number>;
+}
+const { minutes } = Astro.props;
+const ABOUT = {
+  software: 'From one request to a cluster. For people who write, run and debug services.',
+  security: 'From one request to an attack. For people who judge, protect and monitor networks.',
+};
+const hours = (id: 'software' | 'security'): string => {
+  const total = LESSONS.filter((l) => PATHS[id].lessons.includes(l.number)).reduce((sum, l) => sum + (minutes.get(l.slug) ?? 0), 0);
+  return `${Math.round((total / 60) * 2) / 2} hours`.replace('.5', '½');
+};
+---
+<div class="route-map" id="route-map">
+  <ol>
+    {LESSONS.map((lesson, i) => {
+      const on = PATH_IDS.filter((id) => PATHS[id].lessons.includes(lesson.number));
+      return (
+        <li class:list={[...on, on.length === 2 && 'both', on.length === 0 && 'off']}>
+          <a href={href(`/lessons/${lesson.slug}/`)}><span class="stop-number">{lesson.number}</span> <span class="stop-name">{STOP_NAMES[i]}</span></a>
+          <i class="mark-software" aria-hidden="true"></i><i class="mark-security" aria-hidden="true"></i>
+        </li>
+      );
+    })}
+  </ol>
+</div>
+<div class="route-choice">
+  {PATH_IDS.map((id) => (
+    <div>
+      <h3>
+        <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
+          {id === 'software' ? <circle class="stop software" cx="9" cy="9" r="6.5" /> : <rect class="stop security" x="3.5" y="3.5" width="11" height="11" transform="rotate(45 9 9)" />}
+        </svg>
+        {PATHS[id].name}
+      </h3>
+      <p>{ABOUT[id]} {PATHS[id].lessons.length} lessons, about {hours(id)}.</p>
+      <p><a href={href(`/lessons/?path=${id}`)}>See this route</a></p>
+    </div>
+  ))}
+</div>

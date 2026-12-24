@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { noSidewaysScroll, openScene, watchErrors } from './helpers';
 
 const WRITTEN = ['web-request', 'layers', 'layer-2', 'ip-addressing', 'routing', 'tcp', 'udp-quic', 'dns', 'http', 'certificates', 'tls', 'ssh', 'load-balancing', 'nat', 'browser-security', 'firewalls', 'ddos', 'vpn-wan', 'zero-trust', 'email-security', 'linux-networking', 'kubernetes', 'practice'];
-const PAGES = ['', ...WRITTEN.map((slug) => `lessons/${slug}/`), 'cases/', 'glossary/'];
+const PAGES = ['', 'lessons/', ...WRITTEN.map((slug) => `lessons/${slug}/`), 'cases/', 'glossary/'];
 
 for (const path of PAGES) {
   test(`"/${path}" loads cleanly and fits the screen`, async ({ page }) => {
@@ -22,6 +22,8 @@ for (const path of PAGES) {
 
 test('a reader can go from the home page through the lessons', async ({ page }) => {
   await page.goto('');
+  await page.getByRole('link', { name: 'See the contents' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Contents');
   await page.getByRole('link', { name: 'Journey of a web request' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Journey of a web request');
   await page.getByRole('navigation', { name: 'Lessons' }).getByRole('link', { name: /Models/ }).click();
@@ -34,7 +36,7 @@ test('an unknown address gets the 404 page', async ({ page }) => {
   const response = await page.goto('nothing/here/');
   expect(response?.status()).toBe(404);
   await page.getByRole('link', { name: 'Go to the home page' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Follow one packet.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Networking, one packet at a time');
 });
 
 test('scrolling the home page moves the packet, both ways', async ({ page }) => {
@@ -51,14 +53,84 @@ test('scrolling the home page moves the packet, both ways', async ({ page }) => 
   await expect(drawing).toHaveAccessibleName(/The browser writes a request/);
 });
 
-test('lesson filters work and the route is remembered', async ({ page }) => {
+test('the five maps move, can be stopped, and lead to the lessons of a layer', async ({ page }) => {
   await page.goto('');
+  const packet = page.locator('.atlas-svg:visible [data-slab="l7"]');
+  const place = (): Promise<string | null> => packet.getAttribute('transform');
+  const before = await place();
+  await expect.poll(place).not.toBe(before);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  const stopped = await place();
+  await page.waitForTimeout(400);
+  expect(await place()).toBe(stopped);
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect.poll(place).not.toBe(stopped);
+
+  await page.getByRole('link', { name: /L3 Network/ }).click();
+  await expect(page).toHaveURL(/lessons\/\?layer=l3$/);
+  await expect(page.getByRole('radio', { name: 'L3', exact: true })).toBeChecked();
+  await expect(page.locator('#filter-count')).toHaveText('11 of 23 lessons');
+});
+
+test.describe('with reduced motion', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
+
+  test('the five maps stand still and show every stage, until the reader starts them', async ({ page }) => {
+    await page.goto('');
+    const maps = page.locator('.atlas-svg:visible');
+    await expect(maps.locator('.held').first()).toBeVisible();
+    await expect(maps.locator('.traveller')).toBeHidden();
+    await expect(page.locator('#atlas-says')).toContainText('gains a header on every map');
+    await page.getByRole('button', { name: 'Play' }).click();
+    await expect(maps.locator('.traveller')).toBeVisible();
+    await expect(maps.locator('.held').first()).toBeHidden();
+    await expect(page.locator('#atlas-says')).toHaveText('The browser writes a request.');
+  });
+});
+
+test('choosing a fault shows where the request stops, without moving the page', async ({ page }) => {
+  await page.goto('');
+  const shown = page.locator('.fault:visible');
+  await expect(shown).toHaveCount(1);
+  await expect(shown.locator('.fails')).toContainText('TCP');
+  const height = await page.locator('.faults').evaluate((e) => e.clientHeight);
+  for (const [fault, check, proof] of [
+    ['DNS is blocked', 'DNS', 'no servers could be reached'],
+    ['The certificate has expired', 'TLS', 'notAfter='],
+    ['The application is down', 'HTTP', '502 Bad Gateway'],
+  ] as const) {
+    await page.getByRole('radio', { name: fault }).check();
+    await expect(shown).toHaveCount(1);
+    await expect(shown.locator('.fails')).toContainText(check);
+    await expect(shown.locator('.terminal-output')).toContainText(proof);
+    await expect(page.locator('#fault-status')).toHaveText(`The request stops at ${check}.`);
+  }
+  await page.getByRole('radio', { name: 'Nothing' }).check();
+  await expect(shown.locator('.works')).toHaveCount(4);
+  expect(await page.locator('.faults').evaluate((e) => e.clientHeight)).toBe(height);
+});
+
+test('a route on the home page opens as a filter, and what the reader changes then stays', async ({ page }) => {
+  await page.goto('');
+  await expect(page.locator('#route-map li')).toHaveCount(23);
+  await page.getByRole('link', { name: 'See this route' }).last().click();
+  await expect(page.getByRole('radio', { name: 'Security engineer' })).toBeChecked();
+  await expect(page.locator('.lesson-row:visible')).toHaveCount(15);
+  await page.getByRole('radio', { name: 'All lessons' }).check();
+  await expect(page).toHaveURL(/lessons\/$/);
+  await page.reload();
+  await expect(page.locator('.lesson-row:visible')).toHaveCount(23);
+});
+
+test('lesson filters work and the route is remembered', async ({ page }) => {
+  await page.goto('lessons/');
   const rows = page.locator('.lesson-row:visible');
   await expect(rows).toHaveCount(23);
   await page.getByRole('radio', { name: 'Software engineer' }).check();
   await expect(rows).toHaveCount(11);
   await page.getByRole('radio', { name: 'L2', exact: true }).check();
   await expect(page.locator('#filter-count')).toHaveText('3 of 23 lessons');
+  await expect(page.getByRole('heading', { name: 'The web and trust' }), 'a part without lessons').toBeHidden();
   await page.reload();
   await expect(page.getByRole('radio', { name: 'Software engineer' })).toBeChecked();
   await expect(rows).toHaveCount(11);
@@ -101,10 +173,10 @@ test('the theme is light first, and the choice is kept', async ({ page }) => {
   expect(await background()).not.toBe('rgb(255, 255, 255)');
 });
 
-test('progress is kept and shown on the home page', async ({ page }) => {
+test('progress is kept and shown on the contents page', async ({ page }) => {
   await page.goto('lessons/dns/');
   await page.getByRole('button', { name: 'Mark this lesson as done' }).click();
-  await page.goto('');
+  await page.goto('lessons/');
   await expect(page.locator('[data-lesson="dns"] .done-flag')).toBeVisible();
   await expect(page.locator('[data-lesson="web-request"] .done-flag')).toBeHidden();
 });
@@ -288,6 +360,15 @@ test.describe('without JavaScript', () => {
     await page.goto('');
     await expect(page.locator('#journey > li')).toHaveCount(14);
     await expect(page.locator('.journey-stage svg.stage:visible')).toBeVisible();
+    await expect(page.locator('.atlas-svg:visible .held').first()).toBeVisible();
+    await expect(page.locator('.fault:visible')).toHaveCount(5);
+    await expect(page.locator('.needs-js:visible')).toHaveCount(0);
+    await noSidewaysScroll(page);
+  });
+
+  test('the contents page lists every lesson', async ({ page }) => {
+    await page.goto('lessons/');
     await expect(page.locator('.lesson-row:visible')).toHaveCount(23);
+    await expect(page.locator('.needs-js:visible')).toHaveCount(0);
   });
 });

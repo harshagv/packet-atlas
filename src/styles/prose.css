@@ -118,6 +118,20 @@
   }
 }
 
+@media (max-width: 22rem) {
+  .site-header .wrap {
+    gap: 0.5rem;
+  }
+
+  .site-header nav {
+    gap: 0.55rem;
+  }
+
+  .site-header nav a {
+    font-size: 0.88rem;
+  }
+}
+
 .site-footer {
   margin-top: 6rem;
   padding-block: 2.25rem 3rem;
@@ -135,160 +149,10 @@ main:focus {
   outline: none;
 }
 
-/* ------------------------------------------------------------------- home */
-
-.hero {
-  display: grid;
-  gap: clamp(1.75rem, 5vh, 3.25rem);
-  padding-block: clamp(3rem, 9vh, 6.5rem) clamp(2rem, 6vh, 4rem);
-}
-
-.hero h1 {
-  font-size: clamp(3rem, 1.2rem + 8.2vw, 8.25rem);
-  font-weight: 730;
-  font-stretch: 121%;
-  line-height: 0.92;
-  letter-spacing: -0.045em;
-}
-
-.hero-text {
-  display: grid;
-  gap: 1rem;
-  max-width: 38rem;
-  font-size: 1.19rem;
-}
-
-.hero-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  margin-top: 0.4rem;
-}
-
-/* Same columns as the journey below, so the text lines up with the drawing. */
-@media (min-width: 78rem) {
-  .hero-text {
-    margin-left: 22.5rem;
-  }
-}
-
-.journey {
-  display: grid;
-}
-
-.journey-steps {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.journey-steps li {
-  padding-block: 1.1rem;
-}
-
-.journey-steps h3 {
-  display: flex;
-  gap: 0.7rem;
-  align-items: baseline;
-}
-
-.journey-count {
-  font-family: var(--font-mono);
-  font-size: 0.95rem;
-  font-weight: 500;
-  font-stretch: normal;
-  color: var(--ink-3);
-}
-
-.journey-steps p {
-  max-width: 34rem;
-  margin-top: 0.4rem;
-}
-
-/* Scrolling moves the packet only once the script is listening. */
-.journey-steps.live li {
-  color: var(--ink-3);
-}
-
-.journey-steps.live li.current {
-  color: var(--ink);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .journey-steps.live li {
-    transition: color 0.25s;
-  }
-}
-
-@media (max-width: 77.99rem) {
-  .journey-stage {
-    grid-row: 1;
-    background: var(--paper);
-  }
-
-  .journey-steps {
-    grid-row: 2;
-  }
-
-  .journey-steps.live + .journey-stage {
-    position: sticky;
-    top: var(--header-h);
-    z-index: 5;
-    padding-block: 0.6rem 0.8rem;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .journey-steps.live li {
-    min-height: 42vh;
-    padding-block: 1.6rem;
-  }
-}
-
-@media (min-width: 78rem) {
-  .journey {
-    grid-template-columns: 19rem minmax(0, 1fr);
-    gap: 3.5rem;
-  }
-
-  .journey-steps.live {
-    padding-bottom: 30vh;
-  }
-
-  .journey-steps.live li {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    min-height: 58vh;
-  }
-
-  .journey-steps.live li:first-child {
-    justify-content: flex-start;
-    padding-top: 0.4rem;
-  }
-
-  .journey-stage {
-    position: sticky;
-    top: calc(var(--header-h) + max(1.5rem, (100vh - var(--header-h) - 34rem) / 2));
-    align-self: start;
-  }
-}
-
-.journey-end {
-  display: grid;
-  gap: 1rem;
-  justify-items: start;
-  padding-block: clamp(3rem, 8vh, 5rem);
-}
-
-.journey-end p {
-  max-width: var(--measure);
-}
-
-/* ----------------------------------------------------------- lesson index */
+/* --------------------------------------------------------------- contents */
 
 .index {
-  padding-top: 2.5rem;
-  scroll-margin-top: 1rem;
+  padding-top: clamp(2.2rem, 7vh, 4.5rem);
 }
 
 .index-intro {
@@ -340,6 +204,65 @@ main:focus {
   fill: var(--paper);
 }
 
+.part + .part {
+  margin-top: 3.5rem;
+}
+
+.part[hidden] {
+  display: none;
+}
+
+.part-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.2rem;
+  align-items: baseline;
+  margin-block: 1.6rem 0.6rem;
+}
+
+.part-head p {
+  color: var(--ink-2);
+}
+
+.lesson-meta {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lesson-time {
+  font-size: 0.88rem;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.index-more {
+  margin-top: 4.5rem;
+}
+
+.index-more ul {
+  margin-top: 0.8rem;
+  padding: 0;
+  list-style: none;
+}
+
+.index-more li {
+  padding-block: 0.8rem;
+}
+
+.index-more a {
+  display: block;
+  width: fit-content;
+  font-size: 1.2rem;
+  font-weight: 640;
+  font-stretch: 106%;
+}
+
+.index-more span {
+  color: var(--ink-2);
+}
+
 .lessons {
   margin: 0;
   padding: 0;
@@ -349,7 +272,7 @@ main:focus {
 .lesson-row {
   position: relative;
   display: grid;
-  grid-template-columns: 2.75rem 2.4rem minmax(0, 1fr) 8.5rem;
+  grid-template-columns: 2.75rem 2.4rem minmax(0, 1fr) 12rem;
   gap: 0 1rem;
   align-items: center;
   min-height: 4.5rem;
@@ -494,8 +417,9 @@ main:focus {
     padding-bottom: 0.25rem;
   }
 
-  .lesson-row .layer-stack {
+  .lesson-row .lesson-meta {
     grid-column: 2;
+    justify-content: flex-start;
     padding-bottom: 0.9rem;
   }
 }

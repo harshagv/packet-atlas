@@ -1,8 +1,8 @@
 ---
 /** A command the reader can copy, and what it prints. Without a command, only the output. */
 interface Props {
-  command?: string;
-  output?: string;
+  command?: string | undefined;
+  output?: string | undefined;
   /** Only when it matters: where this command exists. */
   os?: string;
 }

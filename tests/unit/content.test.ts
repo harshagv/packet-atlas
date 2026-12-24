@@ -104,7 +104,7 @@ describe('the casebook', () => {
 });
 
 describe('addresses in lessons, cases and scenes', () => {
-  const data = [{ slug: 'cases.ts', text: readFileSync(new URL('../../src/data/cases.ts', import.meta.url), 'utf8') }];
+  const data = ['data/cases.ts', 'data/faults.ts', 'components/Atlas.astro'].map((f) => ({ slug: f, text: readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8') }));
   const scenes = readdirSync(new URL('../../src/scenes/', import.meta.url)).map((f) => ({
     slug: f,
     text: readFileSync(new URL(`../../src/scenes/${f}`, import.meta.url), 'utf8'),

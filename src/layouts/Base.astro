@@ -15,7 +15,7 @@ const { title, description, hidden = false } = Astro.props;
 const url = new URL(Astro.url.pathname, Astro.site).href;
 const here = sitePath(Astro.url.pathname);
 const nav = [
-  { path: '/#lessons', label: 'Lessons', current: here.startsWith('/lessons/') },
+  { path: '/lessons/', label: 'Contents', current: here.startsWith('/lessons/') },
   { path: '/cases/', label: 'Cases', current: here === '/cases/' },
   { path: '/glossary/', label: 'Glossary', current: here === '/glossary/' },
 ];
