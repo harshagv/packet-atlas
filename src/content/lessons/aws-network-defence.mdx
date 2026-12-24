@@ -455,24 +455,30 @@ This summary was written on 2026-12-25, after reading the guide, the template an
 
 ### The tools of the workshop
 
+The two firewalls themselves are [AWS Network Firewall](https://aws.amazon.com/network-firewall/) and [Route 53 DNS Firewall](https://aws.amazon.com/route53/resolver-dns-firewall/). Each name in the table leads to the official page of the tool.
+
 <Rows
   label="Tools in the workshop"
   columns={['Tool', 'What it does there', 'Outside the workshop']}
   rows={[
-    ['CloudFormation', 'Builds the whole lab from one file, and deletes it again', 'Useful for every test network'],
-    ['Systems Manager', 'Opens a shell or a Windows desktop on a server, without an open port and without SSH keys', 'A good replacement for a jump host'],
-    ['Suricata Rule Generator', 'Writes, checks and sorts rules in a window. Its analyser finds rules that defeat others', 'Free, and runs on your own computer'],
-    ['CloudWatch Logs Insights', 'Searches the logs with short queries', 'You pay for each GB that it reads'],
-    ['Contributor Insights', 'Shows who asks most, and for which names', 'Good for finding the one server that is different'],
-    ['`tcpdump`', 'Shows the packets on a server', 'Works on every Linux machine'],
-    ['`curl --resolve`', 'Connects to an address of your choice under another name', 'Tests whether your firewall believes a lie'],
-    ['Sliver', 'Plays the control channel in lab 4, between two servers of the lab', 'A real tool for hired testers. Leave it in the lab'],
-    ['Network Flight Simulator', 'Makes harmless traffic that looks suspicious, to test alarms', 'Only in your own network, and tell your colleagues first'],
-    ['Kiro', 'An editor with an assistant that explains the steps', 'Prepared only at AWS events, and not needed'],
+    ['[CloudFormation](https://aws.amazon.com/cloudformation/)', 'Builds the whole lab from one file, and deletes it again', 'Useful for every test network'],
+    ['[Systems Manager](https://aws.amazon.com/systems-manager/)', 'Opens [a shell](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager.html) or [a Windows desktop](https://docs.aws.amazon.com/systems-manager/latest/userguide/fleet-manager-remote-desktop-connections.html) on a server, without an open port and without SSH keys', 'A good replacement for a jump host'],
+    ['[AWS CLI](https://aws.amazon.com/cli/)', 'Reads and changes AWS from a command line. It is already on the Windows desktop of the lab', 'Good for everything that you do more than once'],
+    ['[Suricata](https://suricata.io/)', 'The engine inside Network Firewall. You write your rules in its language', 'Free and open. It also runs on a Linux server of your own'],
+    ['[Suricata Rule Generator](https://github.com/aws-samples/sample-suricata-generator)', 'Writes, checks and sorts rules in a window. Its analyser finds rules that defeat others', 'Free, and runs on your own computer'],
+    ['[zvelo category lookup](https://tools.zvelo.com/)', 'Tells you the category of a website, for the rules by category in lab 1', 'What you type in goes to another company, so ask only about public names'],
+    ['[CloudWatch Logs Insights](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/AnalyzingLogData.html)', 'Searches the logs with short queries', 'You pay for each GB that it reads'],
+    ['[Contributor Insights](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ContributorInsights.html)', 'Shows who asks most, and for which names', 'Good for finding the one server that is different'],
+    ['[`tcpdump`](https://www.tcpdump.org/)', 'Shows the packets on a server', 'Works on every Linux machine'],
+    ['[`curl --resolve`](https://curl.se/docs/manpage.html#--resolve)', 'Connects to an address of your choice under another name', 'Tests whether your firewall believes a lie'],
+    ['[JA4](https://github.com/FoxIO-LLC/ja4)', 'A fingerprint of the program that begins a TLS connection. A rule in lab 4 collects it', 'A hint for your search, and no proof'],
+    ['[Sliver](https://sliver.sh/)', 'Plays the control channel in lab 4, between two servers of the lab', 'Made for hired testers, and attackers use it too. Leave it in the lab. For defenders, MITRE lists [how it behaves](https://attack.mitre.org/software/S0633/)'],
+    ['[Network Flight Simulator](https://github.com/alphasoc/flightsim)', 'Makes traffic that looks like an attack, to test alarms', 'Some of it goes to addresses with a bad name. Only in your own network, and tell your colleagues first'],
+    ['[Kiro](https://kiro.dev/)', 'An editor with an assistant that explains the steps', 'Prepared only at AWS events, and not needed'],
   ]}
 />
 
-The [Suricata Rule Generator](https://github.com/aws-samples/sample-suricata-generator) is worth a look even without the workshop. For `tcpdump`, see [the lesson on finding faults](/lessons/practice/).
+The Suricata Rule Generator is worth a look even without the workshop. For `tcpdump`, see [the lesson on finding faults](/lessons/practice/).
 
 <Note title="Costs and care, checked on 2026-12-25">
 **It is not free in your own account.** From the price list of AWS for `us-east-1`, the firewall, the transit gateway, the private endpoints, the resolver, the public addresses and the Kubernetes cluster add up to about **$1.60 an hour**. Options in labs 4 and 6 add about $1.10. Servers and traffic come on top. A forgotten stack costs well over $1,000 a month.

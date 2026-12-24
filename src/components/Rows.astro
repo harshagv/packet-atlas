@@ -1,13 +1,20 @@
 ---
+import Link from './Link.astro';
 import Rich from './Rich.astro';
 
-/** A table with three or four columns that turns into labelled blocks on a phone. */
+/** A table with three or four columns that turns into labelled blocks on a phone. Cells know `code` and [links](https://example.com/). */
 interface Props {
   label: string;
   columns: string[];
   rows: string[][];
 }
 const { label, columns, rows } = Astro.props;
+
+/** Cuts a cell at its links: text, label, address, text, label, address, text. */
+const cut = (cell: string): { text: string; to?: string }[] => {
+  const parts = cell.split(/\[([^\]]+)\]\(((?:https:\/|\/)[^)\s]+)\)/);
+  return parts.flatMap((text, i) => (i % 3 === 0 ? [{ text }] : i % 3 === 1 ? [{ text, to: parts[i + 1] ?? '' }] : []));
+};
 ---
 <table class:list={['rows', columns.length === 4 && 'four']} role="table" aria-label={label}>
   <thead role="rowgroup">
@@ -17,7 +24,7 @@ const { label, columns, rows } = Astro.props;
     {rows.map((row) => (
       <tr role="row">
         {row.map((cell, i) => (
-          <td role="cell"><span class="rows-label" aria-hidden="true">{columns[i]}</span><Rich text={cell} /></td>
+          <td role="cell"><span class="rows-label" aria-hidden="true">{columns[i]}</span>{cut(cell).map(({ text, to }) => (to ? <Link href={to}><Rich text={text} /></Link> : <Rich text={text} />))}</td>
         ))}
       </tr>
     ))}

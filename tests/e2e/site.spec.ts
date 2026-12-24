@@ -289,6 +289,15 @@ test('a link to a quick question opens it', async ({ page }) => {
   await expect(page.locator('#quick-anycast .check-answer')).toBeVisible();
 });
 
+test('the table of workshop tools links every tool to its own page', async ({ page }) => {
+  await page.goto('lessons/aws-network-defence/#the-tools-of-the-workshop');
+  const rows = page.getByRole('table', { name: 'Tools in the workshop' }).locator('tbody tr');
+  await expect(rows).toHaveCount(14);
+  for (const row of await rows.all()) await expect(row.getByRole('cell').first().getByRole('link')).toHaveAttribute('href', /^https:/);
+  await expect(rows.getByRole('link', { name: 'Sliver', exact: true })).toHaveAttribute('href', 'https://sliver.sh/');
+  await expect(rows.getByRole('link', { name: 'Suricata', exact: true })).toHaveAttribute('href', 'https://suricata.io/');
+});
+
 test('the glossary can be filtered and jumped through', async ({ page }) => {
   await page.goto('glossary/');
   const terms = page.locator('.glossary dl > div:visible');
