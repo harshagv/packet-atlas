@@ -36,7 +36,7 @@ A step has a title, a caption, and `set`: the changes it makes to the state. The
 | Stage | Use it for | Example |
 | --- | --- | --- |
 | `layers` | One packet that gains, loses or changes headers as it passes devices | A1, one packet; A18 |
-| `map` | Things in places, links between them, tables that fill up | A2, A9, A25 |
+| `map` | Things in places, links between them, tables that fill up | A2, A9, A25, A27 |
 | `sequence` | Who sends what to whom, over time | A1, full timeline; A6, one connection |
 | `bits` | The 32 bits of an address, as a block or against a route table | A4, A5 |
 | `plot` | One value over time | A7 |
