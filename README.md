@@ -2,7 +2,7 @@
 
 Networking explained one packet at a time, for software engineers and security engineers. Each lesson has a short explanation, an animation you control, commands to try, and a way to find the fault when it breaks.
 
-Site: https://harshagv.github.io/packet-atlas/
+Site: https://packet-atlas.harshagv.me
 
 1. [Journey of a web request](src/content/lessons/web-request.mdx)
 2. [Models and encapsulation](src/content/lessons/layers.mdx)
@@ -79,6 +79,10 @@ The site is static files on GitHub Pages. `SITE_URL` and `BASE_PATH` set the add
 ```bash
 SITE_URL=https://harshagv.github.io BASE_PATH=/packet-atlas npm run build
 ```
+
+Every push to `main` runs all checks and then deploys. The workflow asks GitHub for the current address, so nothing in the code changes when the address does.
+
+**The address.** A `CNAME` record for `packet-atlas` points to `harshagv.github.io`, and **Settings > Pages** holds the custom domain. No `CNAME` file is needed. If the domain ever changes, run the **Deploy** workflow again: the base path changes between `/` and `/packet-atlas/`, and until the new build is live, styles and links are broken.
 
 **Security headers.** GitHub Pages cannot send custom response headers. The content security policy is therefore a `<meta>` tag. That covers scripts, styles, images and connections. It cannot set `frame-ancestors`, `X-Content-Type-Options` or a custom HSTS policy. For those, put a proxy or another host in front.
 

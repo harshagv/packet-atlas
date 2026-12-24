@@ -10,7 +10,9 @@ import offline from './scripts/offline-integration.mjs';
 // The same build has to work at https://packet-atlas.harshagv.me/ and at
 // https://harshagv.github.io/packet-atlas/. Both values come from the
 // environment, and the deploy workflow reads them from the Pages settings.
-const site = process.env.SITE_URL || 'https://packet-atlas.harshagv.me';
+// Pages reports http:// until "Enforce HTTPS" is on. Canonical links and the sitemap
+// must name the https address either way.
+const site = (process.env.SITE_URL || 'https://packet-atlas.harshagv.me').replace(/^http:/, 'https:');
 const base = process.env.BASE_PATH || '/';
 
 // The one inline script on the site. It runs before first paint, so it cannot be
