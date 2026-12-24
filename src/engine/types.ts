@@ -385,7 +385,7 @@ export interface View {
 }
 
 export interface Scene {
-  /** A1 to A27. */
+  /** A1 to A28. */
   id: string;
   title: string;
   /** The one question this animation answers. */
