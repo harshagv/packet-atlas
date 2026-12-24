@@ -1,6 +1,6 @@
 # Lab: VLANs and VXLAN
 
-Goes with [lesson 22, Linux networking and overlays](../../src/content/lessons/linux-networking.mdx), and shows [lesson 3](../../src/content/lessons/layer-2.mdx) on real interfaces.
+Goes with [lesson 21, Linux networking and overlays](../../src/content/lessons/linux-networking.mdx), and shows [lesson 3](../../src/content/lessons/layer-2.mdx) on real interfaces.
 
 First, two switches carry two separate networks over one cable. Then two "nodes" in different subnets get one shared Ethernet network on top, as an overlay network for containers does.
 

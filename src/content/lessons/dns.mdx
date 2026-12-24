@@ -178,7 +178,7 @@ Both encrypt only the stretch between you and the resolver, and the resolver sti
 
 ### A resolver that says no
 
-A resolver can also refuse on purpose. This is <Term id="dns-filtering">DNS filtering</Term>, or protective DNS. The resolver compares each name with a list of bad ones, such as phishing sites and servers that give orders to malware. For a name on the list it returns no address, or that of a warning page. The connection never begins.
+A resolver can also refuse on purpose. This is <Term id="dns-filtering">DNS filtering</Term>, or protective DNS. The resolver compares each name with a list of bad ones, such as phishing sites and servers that give orders to malware. For a name on the list it returns no address, or that of a warning page. The connection never begins. [Network defence on AWS](/lessons/aws-network-defence/#the-way-out) shows such a filter at work, and what gets past it.
 
 It is cheap, and it covers every device and program that uses the resolver. The log is worth as much as the block: a machine that asks for the same bad name every few minutes needs a closer look.
 

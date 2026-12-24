@@ -69,7 +69,7 @@ test('the five maps move, can be stopped, and lead to the lessons of a layer', a
   await page.getByRole('link', { name: /L3 Network/ }).click();
   await expect(page).toHaveURL(/lessons\/\?layer=l3$/);
   await expect(page.getByRole('radio', { name: 'L3', exact: true })).toBeChecked();
-  await expect(page.locator('#filter-count')).toHaveText('12 of 24 lessons');
+  await expect(page.locator('#filter-count')).toHaveText('13 of 25 lessons');
 });
 
 test.describe('with reduced motion', () => {
@@ -112,26 +112,26 @@ test('choosing a fault shows where the request stops, without moving the page', 
 
 test('a route on the home page opens as a filter, and what the reader changes then stays', async ({ page }) => {
   await page.goto('');
-  await expect(page.locator('#route-map li')).toHaveCount(24);
+  await expect(page.locator('#route-map li')).toHaveCount(25);
   const rows = await page.locator('#route-map li').evaluateAll((all) => new Set(all.map((li) => Math.round(li.getBoundingClientRect().top))).size);
-  expect(rows, 'one line on a wide page, two columns on a phone').toBe((page.viewportSize()?.width ?? 0) >= 1152 ? 1 : 12);
+  expect(rows, 'one line on a wide page, two columns on a phone').toBe((page.viewportSize()?.width ?? 0) >= 1152 ? 1 : 13);
   await page.getByRole('link', { name: 'See this route' }).last().click();
   await expect(page.getByRole('radio', { name: 'Security engineer' })).toBeChecked();
-  await expect(page.locator('.lesson-row:visible')).toHaveCount(16);
+  await expect(page.locator('.lesson-row:visible')).toHaveCount(17);
   await page.getByRole('radio', { name: 'All lessons' }).check();
   await expect(page).toHaveURL(/lessons\/$/);
   await page.reload();
-  await expect(page.locator('.lesson-row:visible')).toHaveCount(24);
+  await expect(page.locator('.lesson-row:visible')).toHaveCount(25);
 });
 
 test('lesson filters work and the route is remembered', async ({ page }) => {
   await page.goto('lessons/');
   const rows = page.locator('.lesson-row:visible');
-  await expect(rows).toHaveCount(24);
+  await expect(rows).toHaveCount(25);
   await page.getByRole('radio', { name: 'Software engineer' }).check();
   await expect(rows).toHaveCount(11);
   await page.getByRole('radio', { name: 'L2', exact: true }).check();
-  await expect(page.locator('#filter-count')).toHaveText('3 of 24 lessons');
+  await expect(page.locator('#filter-count')).toHaveText('3 of 25 lessons');
   await expect(page.getByRole('heading', { name: 'The web and trust' }), 'a part without lessons').toBeHidden();
   await page.reload();
   await expect(page.getByRole('radio', { name: 'Software engineer' })).toBeChecked();
@@ -370,7 +370,7 @@ test.describe('without JavaScript', () => {
 
   test('the contents page lists every lesson', async ({ page }) => {
     await page.goto('lessons/');
-    await expect(page.locator('.lesson-row:visible')).toHaveCount(24);
+    await expect(page.locator('.lesson-row:visible')).toHaveCount(25);
     await expect(page.locator('.needs-js:visible')).toHaveCount(0);
   });
 });

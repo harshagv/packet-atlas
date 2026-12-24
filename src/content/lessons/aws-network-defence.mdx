@@ -1,0 +1,522 @@
+---
+description: How a network on AWS is built, what Network Firewall and DNS Firewall get to see, how their rules are read, and a guide to the AWS workshop on both.
+minutes: 28
+checked: 2026-12-25
+keywords: [aws, amazon, vpc, subnet, route table, internet gateway, nat gateway, transit gateway, tgw, inspection vpc, appliance mode, security group, network acl, nacl, network firewall, dns firewall, route 53 resolver, suricata, ids, ips, strict order, default action, flow to_server, flowbits, home_net, external_net, egress, east-west, lateral movement, allow list, exfiltration, dns tunnel, sni spoofing, resolved ip validation, tls inspection, active threat defense, geoip, container association, eks, ecs, context-aware rules, next generation policy, vpc flow logs, hit count, command and control, c2, ja3, ja4, sliver, flightsim, workshop, activation day, cloudformation, network defense]
+reading:
+  - title: 'AWS workshop: Hands-on Network Defense with AWS Network Firewall and Route 53 DNS Firewall'
+    url: https://catalog.workshops.aws/network-security/en-US
+    note: The workshop that “Try it” describes, with every click.
+  - title: 'GitHub: sample-aws-network-security-workshop'
+    url: https://github.com/aws-samples/sample-aws-network-security-workshop
+    note: The template and the rules of the workshop. Read them before you start anything.
+  - title: 'AWS best practices for Network Firewall'
+    url: https://aws.github.io/aws-security-services-best-practices/guides/network-firewall/
+    note: Begin with the quick reference. Each line links to its reason.
+  - title: 'AWS best practices for DNS Firewall'
+    url: https://aws.github.io/aws-security-services-best-practices/guides/dns-firewall/
+    note: Which rule groups to use, and in which order.
+  - title: 'Network Firewall Developer Guide'
+    url: https://docs.aws.amazon.com/network-firewall/latest/developerguide/what-is-aws-network-firewall.html
+    note: The reference for everything about rules, policies and logs.
+  - title: 'Network Firewall Developer Guide: resolved IP validation'
+    url: https://docs.aws.amazon.com/network-firewall/latest/developerguide/route53-resolved-ip-validation.html
+    note: How the firewall checks that an address really belongs to a name.
+  - title: 'Route 53 Resolver DNS Firewall: how it works'
+    url: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall-overview.html
+    note: What it filters, and what never reaches it.
+  - title: 'Transit gateway design best practices'
+    url: https://docs.aws.amazon.com/vpc/latest/tgw/tgw-best-design-practices.html
+    note: Short. Read it before you draw your own network.
+  - title: 'AWS blog: deployment models for Network Firewall'
+    url: https://aws.amazon.com/blogs/networking-and-content-delivery/deployment-models-for-aws-network-firewall/
+    note: Drawings of each design, with its route tables.
+  - title: 'AWS blog: from log analysis to rule creation'
+    url: https://aws.amazon.com/blogs/security/from-log-analysis-to-rule-creation-how-aws-network-firewall-automates-domain-based-security-for-outbound-traffic/
+    note: How to get from “everything may leave” to a list of names.
+---
+
+## In one minute
+
+On AWS, route tables decide which way a packet takes. A firewall sees only what the routes bring to it. Two services guard the ways between your networks and the way out. **Network Firewall** stands in the path and reads connections: addresses, ports, and the name in TLS or HTTP. **DNS Firewall** checks the names that your servers look up, because these questions take a way of their own.
+
+The rules are read from the top. What no rule allows has to be refused at the end. That last line is a setting, and nobody switches it on for you.
+
+This lesson is about one vendor, and the ideas are not. “Try it” ends with a [guide to a two-hour workshop](#the-aws-workshop-step-by-step) by AWS, in which you build all of this yourself.
+
+## Animation
+
+Follow a server that asks for a name, calls the internet and talks to another network. Then break it in three ways. The addresses, names and rules are examples.
+
+<SceneFigure id="A28" />
+
+## How it works
+
+### The parts of a network on AWS
+
+<Rows
+  label="The parts of a network on AWS"
+  columns={['Part', 'What it is', 'What it decides']}
+  rows={[
+    ['VPC', 'A private network with its own range of addresses, in one Region', 'Who is in the same network'],
+    ['Subnet', 'A piece of that range, in one Availability Zone', 'Which route table counts'],
+    ['Route table', 'A list of destinations, each with a next hop', 'Which way a packet takes. The most exact entry wins'],
+    ['Internet gateway', 'The door between a VPC and the internet', 'Nothing. By itself, it does not filter'],
+    ['NAT gateway', 'Lends a public address to servers that have none', 'They can begin a connection. Nobody outside can begin one to them'],
+    ['Transit gateway', 'A router between many VPCs, with route tables of its own', 'Which VPC reaches which'],
+    ['VPC endpoint', 'A private door to one AWS service, such as S3', 'This traffic does not need the way to the internet'],
+  ]}
+/>
+
+There is no switch that makes a subnet public. A subnet is public if its route table leads to an internet gateway. This is typical of AWS: ask the route tables first, because they know the truth. If you want to repeat how a route is chosen, read [Routing](/lessons/routing/). For VPNs and peering, read [VPN and enterprise WAN](/lessons/vpn-wan/).
+
+### Four filters, and where each one is blind
+
+<Rows
+  label="Four filters on AWS and their blind spots"
+  columns={['Filter', 'Where it stands', 'Knows connections?', 'Never sees']}
+  rows={[
+    ['Security group', 'At every network interface', 'Yes. Answers pass by themselves', 'Names. It can only allow, and never forbid'],
+    ['Network ACL', 'At the border of a subnet', 'No. The answer needs a rule too', 'Traffic inside the subnet'],
+    ['Network Firewall', 'Where the routes lead', 'Yes', 'DNS questions to the resolver of the VPC, VPC peering, traffic inside a subnet'],
+    ['DNS Firewall', 'In the resolver of the VPC', 'It judges single questions', 'A connection to a plain address, and questions to other resolvers'],
+  ]}
+/>
+
+None of them replaces another. Keep the security groups strict, even behind a firewall. They still work on the day on which somebody gets a route wrong.
+
+### A firewall sees what the routes bring
+
+You do not put Network Firewall "in front of" a network, as with a box and a cable. You change route tables. With a <Term id="transit-gateway">transit gateway</Term>, a packet from a server to the internet goes like this:
+
+1. The route table of the subnet says: everything outside goes to the transit gateway.
+2. The transit gateway has one route table for packets that come **from your VPCs**. It knows only one way: to the firewall.
+3. The firewall checks the packet and gives it back.
+4. A second route table counts for packets that come **from the firewall**. It knows the real destinations: each VPC, and for everything else the VPC with the NAT gateway.
+
+These two tables are the whole trick. A packet between two VPCs takes the same way, so one firewall sees both kinds of traffic.
+
+**The answer has to come back the same way.** The firewall is <Term id="stateful-firewall">stateful</Term>. If it sees only half of a conversation, it cannot judge it. That is <Term id="asymmetric-routing">asymmetric routing</Term>, and it begins easily when a network has two Availability Zones. The setting against it is called appliance mode.
+
+**Some traffic never arrives, whatever you write into the route tables.** Two servers in one subnet talk directly. So do two VPCs with peering. For these, only security groups help.
+
+### Where to put it
+
+<Rows
+  label="Three designs for Network Firewall"
+  columns={['Design', 'What you build', 'Choose it for']}
+  rows={[
+    ['A firewall in each VPC', 'A small subnet for the firewall in each zone, and routes through it', 'One VPC or very few, or networks that must not depend on each other'],
+    ['One for all, in a VPC of your own', 'An “inspection VPC” behind the transit gateway. Switch on appliance mode yourself', 'Special wishes, for example connections from the internet to a central load balancer'],
+    ['One for all, attached to the transit gateway', 'Only routes. AWS runs the VPC around the firewall, and appliance mode is always on', 'New networks with several VPCs. AWS recommends it'],
+  ]}
+/>
+
+In every design, put one firewall endpoint into each Availability Zone that you use. An endpoint costs $0.395 an hour in `us-east-1`, busy or not (checked on 2026-12-25). If a NAT gateway stands in the same path, its own fees are waived against that.
+
+For visitors of a website, Network Firewall is not the first choice. [Web protection on AWS](/lessons/aws-web-protection/) shows what is. Network Firewall is strongest for the way out and for the ways between your own networks.
+
+### How to read a rule
+
+Network Firewall speaks the language of <Term id="suricata">Suricata</Term>, a well-known open-source engine. One line is one rule:
+
+```text
+reject tcp $DEV any -> $PROD 3306 (msg:"Not for DEV"; flow:to_server; sid:5;)
+```
+
+<Rows
+  label="The parts of a Suricata rule"
+  columns={['Piece', 'Question', 'Good to know']}
+  rows={[
+    ['`reject`', 'What happens?', '`pass` allows. `alert` only writes a log entry. `drop` throws away in silence. `reject` also tells the client'],
+    ['`tcp`', 'Which protocol?', 'Or `tls`, `http`, `dns`, `ssh`. The engine recognises these by their content and not by the port'],
+    ['`$DEV any -> $PROD 3306`', 'From where to where?', 'An address and a port on each side. A name with `$` stands for a list of ranges'],
+    ['`msg` and `sid`', 'What will the log say?', 'A sentence for people, and a number that no other rule has'],
+    ['`flow:to_server`', 'Which packets?', 'Those from the client to the server. The keyword does more than it seems to, as you will see'],
+  ]}
+/>
+
+Use `reject` between your own networks. A developer then sees "connection reset" at once and does not wait for a timeout.
+
+### The order, and the last line
+
+Four settings decide whether a good list of rules works.
+
+**1. Strict order.** Then the list is read as you wrote it, and the first rule that decides wins. The other choice, "action order", puts all `pass` rules before all `drop` rules, whatever you had in mind.
+
+**2. A default action that drops.** If no rule matches and no default action is chosen, the traffic **passes**. Choose "Application drop established (server-directed only)", and the alert action with the same name, or nothing will be in the log. This choice waits until the client has said which name it wants. "Drop all" sounds stricter. But it also throws away the first packets, so that no name ever appears.
+
+**3. `flow:to_server` in every rule that looks only at addresses and ports.** Without it, a rule for `tcp`, `udp` or `ip` decides on the very first packet, for the whole connection. Rules that need a name come too late, even if they stand higher in the list. The case "Decided too early" in the animation shows it.
+
+**4. A true `HOME_NET`.** Rules from AWS say "from <Term id="home-net">`$HOME_NET`</Term> to `$EXTERNAL_NET`". If you set nothing, home is the VPC in which the firewall stands. In a central design no server lives there, and thousands of rules never match. Set it in the policy to all private ranges: `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16`.
+
+One more thing about `pass`: it ends **all** checks for this connection. A rule "pass everything to port 443" is not only generous, it also makes the firewall blind there. Pass single names, and put the rules against known threats above them.
+
+### Rules that others write for you
+
+You do not have to know every bad address yourself. AWS keeps groups of rules up to date:
+
+- **Active threat defense**: addresses and names that AWS itself sees in attacks at the moment.
+- **Lists of bad names and addresses**, for example of <Term id="botnet">botnets</Term>.
+- **Signatures**: patterns inside the traffic. AWS advises to begin with those for botnets, malware and exploits.
+- **Categories and countries**: "social networks" or "everything outside these two countries". Both are rough. An honest service may stand anywhere.
+
+Switch a new group to alert first, look at what it finds, and then let it block.
+
+### The way out
+
+Now think of the day on which somebody gets in all the same. The hijacked server wants to fetch tools, receive orders and send data. [Firewalls](/lessons/firewalls/) explains why this direction is worth guarding. On AWS there are four layers for it. Each one closes a hole that the layer before leaves open:
+
+<Rows
+  label="Four layers that guard outgoing traffic on AWS"
+  columns={['Layer', 'It asks', 'What still gets past']}
+  rows={[
+    ['DNS Firewall', 'May anybody here look up this name?', 'A connection straight to an address, and a question to another resolver'],
+    ['Network Firewall, rules by name', 'Which name does the client give in TLS or HTTP?', 'A lie. The client writes this name, and may write any'],
+    ['Network Firewall, resolved IP validation', 'Did our own resolver hand out this address?', 'A bad page at a good name'],
+    ['Network Firewall, TLS inspection', 'What is inside?', 'What you leave out, and QUIC, which it cannot open. So block QUIC'],
+  ]}
+/>
+
+Start with the first two. The third, <Term id="resolved-ip-validation">resolved IP validation</Term>, is one setting, and it stops most lies without opening any traffic. By itself it asks only whether the address was handed out at all. A rule can also tie the address to one name, even for SSH or SFTP, which carry no name.
+
+The fourth reads the traffic of your own programs. It needs a certificate authority that all of them trust, and programs with <Term id="mtls">mTLS</Term> or a fixed certificate stop working. Use it only where you must see the path.
+
+**DNS is a way out of its own.** Security groups and network ACLs do not filter questions to the resolver of the VPC, and Network Firewall does not see them. So a server that may connect to nothing can still ask for `c2VjcmV0.example.net`. The question travels to the name server of `example.net`, and the first part of the name is the stolen data. This is a <Term id="dns-tunnel">DNS tunnel</Term>. Only DNS Firewall can stop it: with a list, or with its advanced rules, which look for tunnels and for names that a program has made up.
+
+**Say what is allowed, not what is forbidden.** A list of bad names is always a little late. A server needs few names, so allow these and refuse the rest:
+
+1. Watch. In its traffic analysis mode, Network Firewall collects the names from HTTP and HTTPS for up to 30 days and writes a report.
+2. Go through it with the developers. Some names will surprise them too.
+3. Put the list of known bad names first, then your own list, then "refuse everything else".
+4. Let the new rules only warn at first, and then block. For resolved IP validation, AWS advises about 24 hours, because programs still remember old DNS answers.
+
+A rough list is much better than none. But look twice at names that belong to everybody. If all of `amazonaws.com` is allowed, so is the storage bucket of the attacker. For AWS services, use VPC endpoints with a policy that names your own buckets.
+
+### From one network to another
+
+Development is easier to break into than production. So an attacker begins there and moves on. This is <Term id="lateral-movement">lateral movement</Term>, and it uses <Term id="east-west">east-west traffic</Term>, which many companies never look at.
+
+The wish is simple: development may use one database with invented customers and one API, and nothing else in production. Two rules with `pass` and one with `reject` would do it. But `pass` ends all checks, and an attack through the allowed API would go unseen. The workshop below shows a better way. It works with a mark:
+
+1. The TCP <Term id="handshake">handshake</Term> may pass. Before the first data, nobody can know which protocol this will be.
+2. An `alert` rule recognises an allowed connection and marks it with `flowbits:set,allow`.
+3. A `reject` rule refuses every connection from development to production **without** the mark: `flowbits:isnotset,allow`.
+4. All rules further down still read what is inside the marked ones, and can stop an attack.
+
+### Containers have no lasting address
+
+A pod may live for minutes, and the next pod gets its address. A rule with this address then protects or blocks the wrong one. So Network Firewall can follow containers: you name a cluster, a namespace or a label, and it keeps the list of addresses up to date. In a rule, the list appears as `@name`.
+
+This needs two things. The pods must keep their own address on the way to the firewall, so <Term id="snat">source NAT</Term> in the cluster has to be off. And the traffic must reach the firewall. Two pods on one node talk directly, and for them you need a NetworkPolicy, as in [Kubernetes networking](/lessons/kubernetes/).
+
+### Which log answers which question?
+
+<Rows
+  label="Logs for network defence on AWS"
+  columns={['Question', 'Where to look', 'Good to know']}
+  rows={[
+    ['Which names did a server look up?', 'Query log of the resolver', 'Also shows blocked questions'],
+    ['Which rule decided?', 'Alert log of Network Firewall', '`pass` writes nothing, unless you add the word `alert` to the rule'],
+    ['How long, how much, and was the address known?', 'Flow log of Network Firewall', 'Is written only when the connection ends'],
+    ['What went around the firewall?', 'VPC Flow Logs', 'Addresses and amounts, but no names, and no questions to the resolver of AWS'],
+    ['Why does a decrypted connection fail?', 'TLS log of Network Firewall', 'Exists only with TLS inspection'],
+    ['Which rules never match?', 'Rule hit counts', 'A `pass` rule counts only with the word `alert`'],
+  ]}
+/>
+
+In the alert log, read `verdict` and not `alert.action`. The second only says what this one rule did. The first says what became of the connection.
+
+<Note title="New in 2026, checked on 2026-12-25">
+**Next Generation policies** (November) keep two questions apart: "is this allowed?", which refuses by default, and "is this an attack?", which lets through by default. AWS recommends them for new firewalls. Most guides still show the older kind, now called Classic. So does this lesson.
+
+**Context-aware rules** (November) name a security group, a subnet or a VPC instead of addresses. They work only with a firewall that is attached to a transit gateway.
+
+**Two new places for the firewall** (November): in the internet gateway itself, without new routes, which is still a preview; and as a proxy that each program has to be told about.
+
+**Resolved IP validation** (October) and **rule hit counts** (August) are new too. If an older guide says that only TLS inspection stops a false name, it was written before October.
+</Note>
+
+## For software engineers
+
+**Learn what a refusal looks like.** Each guard has its own way of saying no:
+
+<Rows
+  label="What a refusal looks like from inside a program"
+  columns={['What you see', 'Who probably said no', 'What to ask for']}
+  rows={[
+    ['A name does not exist or has no address, but only from this server', 'DNS Firewall', 'The entry in the query log'],
+    ['“Connection reset” at once', 'A `reject` rule', 'The entry in the alert log, with its `sid`'],
+    ['The connection opens, and then TLS hangs', 'A `drop` rule or the default action, after reading the name', 'The same'],
+    ['Nothing at all, already while connecting', 'A security group, a missing route, or the address check', 'The flow logs'],
+    ['An unknown certificate authority', 'TLS inspection', 'The root certificate of your company, for your trust store'],
+  ]}
+/>
+
+**Write down which names your program needs.** Keep the list next to the code, and treat a new name like a new dependency. Think of package registries, licence checks and crash reports.
+
+**Use names and not addresses.** And ask again when an answer has expired. A firewall that compares addresses with DNS answers refuses an address from an old configuration file.
+
+**Take the private door.** For S3 and other AWS services, a VPC endpoint is shorter, often cheaper, and does not need an exception in the firewall.
+
+**Let the rules live in a repository.** They are text. A pull request shows who opened what, and why.
+
+## For security engineers
+
+<Rows
+  label="Network defence on AWS from the security side"
+  columns={['Weakness', 'Evidence', 'Controls']}
+  rows={[
+    ['A server that has been taken over calls home', 'Questions for strange names; new destinations', 'DNS Firewall together with Network Firewall; a list of allowed names'],
+    ['Data leaves inside DNS questions', 'Many long and different names below one domain, often of type TXT', 'DNS Firewall with allowed names, or its rule against tunnels; no way to other resolvers'],
+    ['A connection gives an allowed name and goes somewhere else', '`"route53_resolved_ip": false` in the flow log', 'Resolved IP validation, first with Alert and then with Drop'],
+    ['From development to production', 'One address tries many others, and collects entries with `reject`', 'Allow single programs only; signatures on what is allowed'],
+    ['Another protocol hides on port 443', '`dest_port` is 443, and `app_proto` is not `tls`', 'Only TLS on 443, only HTTP on 80, only SSH on 22, and none of them elsewhere'],
+    ['A way around the firewall', 'VPC Flow Logs know connections that the firewall does not', 'Forbid new internet gateways for all accounts; one shared way out'],
+    ['A `pass` rule that is much too wide', 'It has nearly all the hits', 'Names instead of ports'],
+  ]}
+/>
+
+**A block is a clue and not the end.** Programs with which attackers control a server often know several ways. If one is refused, they try the next: another port, then HTTP, then DNS. So look at what the same server did afterwards. Then separate it from the network, and keep its disk as evidence.
+
+**Fingerprints help you to search.** JA3 and JA4 describe how a program begins TLS. Two servers with the same rare fingerprint may run the same program. It is a hint and no proof, because others can imitate it.
+
+**Close the other ways to DNS.** Refuse DNS to all resolvers outside, on every port. DNS over HTTPS looks like any website, so here only a list of allowed names helps.
+
+**Decide what happens if the guard is ill.** If DNS Firewall gives no answer, the resolver refuses the question with SERVFAIL. This is the default. You can change it to "fail open". Decide it before that day comes.
+
+**Watch the numbers that should be zero.** Alarms are worth it for `StreamExceptionPolicyPackets` (the firewall sees only parts of a connection) and for a sudden rise of dropped packets.
+
+## Try it
+
+You do not need an AWS account for the first five. The output is from 2026-12-25.
+
+### Read the rules of a real workshop
+
+AWS has published the [rules of its workshop](https://github.com/aws-samples/sample-aws-network-security-workshop). Fetch them and count what they do:
+
+<Terminal
+  command={`curl -sO https://raw.githubusercontent.com/aws-samples/sample-aws-network-security-workshop/main/firewall-rules/rule-set.txt
+awk '/^[a-z]/ {print $1}' rule-set.txt | sort | uniq -c | sort -rn`}
+  output={`
+  10 drop
+   3 alert
+   1 reject
+   1 pass
+`}
+/>
+
+Open the file as well. The first six rules are the pattern with the mark, and the comments explain each line. There is only one `pass`, for the handshake.
+
+### Find the rule that decides too early
+
+Three invented rules. One of them makes another one useless:
+
+```bash
+cat > my.rules <<'EOF'
+drop tls $HOME_NET any -> any 443 (msg:"Block one site"; tls.sni; content:"files.example.net"; endswith; sid:1;)
+pass tcp $HOME_NET any -> any 443 (msg:"Allow port 443"; sid:2;)
+pass tcp $HOME_NET any -> any 22 (msg:"Allow SSH"; flow:to_server; sid:3;)
+EOF
+```
+
+<Terminal
+  command={`grep -E '^(pass|drop|reject|alert) (tcp|udp|ip) ' my.rules | grep -v 'flow:'`}
+  output={`
+pass tcp $HOME_NET any -> any 443 (msg:"Allow port 443"; sid:2;)
+`}
+/>
+
+Rule 2 passes the first packet of every connection to port 443. Rule 1 stands higher and never gets its turn. The same command on the file from the workshop finds two rules about countries. There it does no harm: a country follows from the address, and the first packet has one.
+
+### Read a firewall log
+
+Four invented entries, cut down to a few fields of the real alert log:
+
+```bash
+cat > firewall.log <<'EOF'
+{"event":{"event_type":"alert","src_ip":"10.2.0.10","dest_ip":"203.0.113.10","dest_port":443,"app_proto":"tls","tls":{"sni":"updates.example.com"},"alert":{"action":"allowed","signature":"Allowed name"},"verdict":{"action":"pass"}}}
+{"event":{"event_type":"alert","src_ip":"10.2.0.10","dest_ip":"10.1.0.20","dest_port":3306,"app_proto":"mysql","alert":{"action":"blocked","signature":"DEV to customer database"},"verdict":{"action":"reject"}}}
+{"event":{"event_type":"alert","src_ip":"10.2.0.11","dest_ip":"203.0.113.90","dest_port":443,"app_proto":"tls","tls":{"sni":"files.example.net"},"alert":{"action":"allowed","signature":"Watch new sites"},"verdict":{"action":"drop"}}}
+{"event":{"event_type":"alert","src_ip":"10.2.0.12","dest_ip":"203.0.113.66","dest_port":443,"app_proto":"ssh","alert":{"action":"allowed","signature":"Watch SSH"},"verdict":{"action":"alert"}}}
+EOF
+```
+
+What did the rule do, and what became of the connection?
+
+<Terminal
+  command={`jq -r '.event | [.alert.action, .verdict.action, .src_ip, .tls.sni // .dest_ip]
+  | join("  ")' firewall.log`}
+  output={`
+allowed  pass  10.2.0.10  updates.example.com
+blocked  reject  10.2.0.10  10.1.0.20
+allowed  drop  10.2.0.11  files.example.net
+allowed  alert  10.2.0.12  203.0.113.66
+`}
+/>
+
+Look at the third line. The first column says "allowed", and the connection was dropped all the same. The rule only watched, and the default action refused. The fourth line is the one to worry about. What is it?
+
+<Terminal
+  command={`jq -r '.event | select(.dest_port == 443 and .app_proto != "tls")
+  | [.src_ip, .dest_ip, .app_proto] | join("  ")' firewall.log`}
+  output={`
+10.2.0.12  203.0.113.66  ssh
+`}
+/>
+
+SSH on port 443, to an unknown address, and it was only noted. Somebody has built a way out.
+
+### Find the leak in a DNS log
+
+Again invented entries, with the field names of the resolver's query log:
+
+```bash
+cat > dns.log <<'EOF'
+{"query_name":"www.example.com.","query_type":"A","srcaddr":"10.0.1.10"}
+{"query_name":"api.example.com.","query_type":"A","srcaddr":"10.0.1.10"}
+{"query_name":"746869732074657874206c6566742074.example.net.","query_type":"TXT","srcaddr":"10.0.1.20"}
+{"query_name":"6865206e6574776f726b20696e736964.example.net.","query_type":"TXT","srcaddr":"10.0.1.20"}
+{"query_name":"6520646e73207175657374696f6e73.example.net.","query_type":"TXT","srcaddr":"10.0.1.20"}
+{"query_name":"www.example.com.","query_type":"A","srcaddr":"10.0.1.10"}
+EOF
+```
+
+How many different names does each domain have?
+
+<Terminal
+  command={`jq -r .query_name dns.log | sort -u |
+  sed -E 's/.*\\.([^.]+\\.[^.]+)\\.$/\\1/' | sort | uniq -c | sort -rn`}
+  output={`
+   3 example.net
+   2 example.com
+`}
+/>
+
+In a real log, a tunnel has hundreds or thousands of names, and a normal domain has a few. Those three names look like nonsense. They are letters, written as numbers:
+
+<Terminal
+  command={`jq -r 'select(.query_type == "TXT") | .query_name' dns.log |
+  cut -d. -f1 | xxd -r -p`}
+  output={`
+this text left the network inside dns questions
+`}
+/>
+
+Real tunnels encrypt the text first. The strange shape of the names stays.
+
+### Look into a template before you start it
+
+A CloudFormation template builds whatever is in it, at your cost and with the rights that you grant. So read it first. This is the one of the workshop:
+
+<Terminal
+  command={`curl -sO https://raw.githubusercontent.com/aws-samples/sample-aws-network-security-workshop/main/cfn-template/template.yaml
+tr -d "\\"'" < template.yaml | awk '$1 == "Type:" && $2 ~ /^AWS::/ {print $2}' > types.txt
+grep -E ':(Role|VPCEndpoint|Instance|NatGateway|Firewall)$|EKS::Cluster' types.txt |
+  sort | uniq -c | sort -rn`}
+  output={`
+  22 AWS::IAM::Role
+  20 AWS::EC2::VPCEndpoint
+  11 AWS::EC2::Instance
+   3 AWS::EC2::NatGateway
+   1 AWS::NetworkFirewall::Firewall
+   1 AWS::EKS::Cluster
+`}
+/>
+
+These are only the most interesting ones. In all, it creates 259 things. Each role is a set of rights in your account, and many of the others cost money by the hour.
+
+### The AWS workshop, step by step
+
+"Hands-on Network Defense with AWS Network Firewall and Route 53 DNS Firewall" is a [free guide by AWS](https://catalog.workshops.aws/network-security/en-US) for about two hours. You should already know VPCs and transit gateways. In its story, testers were paid to attack a company. They got from a development server into production, and customer data left. The routes already lead through a firewall, but it has no rules. You write them.
+
+This summary was written on 2026-12-25, after reading the guide, the template and the rules. The workshop itself was not run for it.
+
+1. **Choose where.** The best place is an event by AWS, such as an "Activation Day". There you get an account for the day, and AWS pays. On your own, use an account that is empty and separate.
+2. **Get the template.** Clone the [repository](https://github.com/aws-samples/sample-aws-network-security-workshop) and read it, as above.
+3. **Create the stack.** Open CloudFormation in the Region `us-east-1`, and only there. Choose "Create stack", upload `cfn-template/template.yaml`, and confirm that it may create roles. This takes 25 to 35 minutes.
+4. **Open the tester pages.** The tab "Outputs" has four addresses. Each page tries out connections from servers in the lab. Green means "as it should be", and that can also be "was blocked". Load one page at a time.
+5. **Do the labs in order.** After each change, wait a few minutes before you test again.
+6. **Delete the stack on the same day.** What you created by hand in the labs is not part of it. Take away your own rule groups, the second policy and the certificate authority too, and look at the bill a day later.
+
+<Rows
+  label="The labs of the workshop"
+  columns={['Lab', 'What you do', 'What to take with you']}
+  rows={[
+    ['1. The way out', 'DNS Firewall with lists. Rules by protocol, country and category. Rules for containers. The check of resolved addresses', 'Each layer closes one hole. Set the address check back to Alert at the end, or labs 4 and 6 will not work'],
+    ['2. Development to production', 'The pattern with the mark, and signatures below it', 'Allow single programs, and still look inside'],
+    ['3. Seeing', 'VPC Flow Logs, alert logs, dashboards, hit counts, queries, DNS analytics', 'Which log answers which question'],
+    ['4. A hidden control channel', 'You find a hijacked server in the lab by its logs. You block one channel, and it opens the next, until DNS is closed too', 'Blocking once is not enough. Watch what happens afterwards'],
+    ['5. A list of allowed names', 'Report, own list, refuse the rest. The same in DNS Firewall', 'An allow list is mostly work with people and logs'],
+    ['6. TLS inspection', 'A certificate authority, a narrow scope, a rule for one path', 'What it can do, and what it costs in work'],
+    ['Extra: the rule analyser', 'You put a bad rule into the list and let a tool find it', 'A rule without `flow` can defeat rules above it'],
+  ]}
+/>
+
+### The tools of the workshop
+
+<Rows
+  label="Tools in the workshop"
+  columns={['Tool', 'What it does there', 'Outside the workshop']}
+  rows={[
+    ['CloudFormation', 'Builds the whole lab from one file, and deletes it again', 'Useful for every test network'],
+    ['Systems Manager', 'Opens a shell or a Windows desktop on a server, without an open port and without SSH keys', 'A good replacement for a jump host'],
+    ['Suricata Rule Generator', 'Writes, checks and sorts rules in a window. Its analyser finds rules that defeat others', 'Free, and runs on your own computer'],
+    ['CloudWatch Logs Insights', 'Searches the logs with short queries', 'You pay for each GB that it reads'],
+    ['Contributor Insights', 'Shows who asks most, and for which names', 'Good for finding the one server that is different'],
+    ['`tcpdump`', 'Shows the packets on a server', 'Works on every Linux machine'],
+    ['`curl --resolve`', 'Connects to an address of your choice under another name', 'Tests whether your firewall believes a lie'],
+    ['Sliver', 'Plays the control channel in lab 4, between two servers of the lab', 'A real tool for hired testers. Leave it in the lab'],
+    ['Network Flight Simulator', 'Makes harmless traffic that looks suspicious, to test alarms', 'Only in your own network, and tell your colleagues first'],
+    ['Kiro', 'An editor with an assistant that explains the steps', 'Prepared only at AWS events, and not needed'],
+  ]}
+/>
+
+The [Suricata Rule Generator](https://github.com/aws-samples/sample-suricata-generator) is worth a look even without the workshop. For `tcpdump`, see [the lesson on finding faults](/lessons/practice/).
+
+<Note title="Costs and care, checked on 2026-12-25">
+**It is not free in your own account.** From the price list of AWS for `us-east-1`, the firewall, the transit gateway, the private endpoints, the resolver, the public addresses and the Kubernetes cluster add up to about **$1.60 an hour**. Options in labs 4 and 6 add about $1.10. Servers and traffic come on top. A forgotten stack costs well over $1,000 a month.
+
+**It is a lab and not a model for your company.** The password of the lab database is weak on purpose. Anybody who knows the address of a tester page can open it. Lab 4 contains software that attackers use as well. Keep it all in the empty account.
+</Note>
+
+## When it breaks
+
+<Rows
+  label="Faults with Network Firewall and DNS Firewall"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['There is a list of allowed names, and everything still gets out', 'No default action. The list only allows and refuses nothing by itself', 'The default action in the policy. It should drop'],
+    ['One VPC reaches the internet, and the firewall log knows nothing of it', 'A route leads around the firewall', 'The route tables of the subnet and of the transit gateway'],
+    ['The rules work for one VPC and not for the others', '`HOME_NET` contains only the VPC of the firewall', 'The variable `HOME_NET` in the policy'],
+    ['A blocked site opens all the same', 'A rule without `flow` passes the first packet', 'The hit count of the blocking rule is 0. Search with `grep` as in “Try it”'],
+    ['Connections break at random, more often with two zones', 'The answer takes another way than the question', 'The metric `StreamExceptionPolicyPackets` is above zero'],
+    ['`example.com` is allowed, but `www.example.com` does not resolve', 'DNS Firewall needs two entries: `example.com` and `*.example.com`. For Network Firewall, `.example.com` covers both', 'The entry in the query log with the action `BLOCK`'],
+    ['Suddenly no name resolves', 'DNS Firewall gives no answer, and the VPC is set to “fail closed”', '`dig` shows `status: SERVFAIL`'],
+    ['Since the address check blocks, one partner cannot be reached', 'A fixed address in a configuration file, or an old DNS answer', '`"route53_resolved_ip": false` in the flow log, with the address of the partner'],
+    ['Rules for pods never match', 'The cluster changes the address of the pods', 'The log shows the address of the node'],
+    ['After TLS inspection, some programs report a bad certificate', 'They do not trust your certificate authority, or expect one fixed certificate', '`openssl s_client` shows your own authority as the issuer'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="Your servers may only look up names on a list. A hijacked server sends data to the attacker all the same, and the query log shows nothing. How, and what stops it?">
+It connects straight to an IP address, so there is no question to refuse. If Network Firewall allows by name, the server may also give a false one. Resolved IP validation stops both: your resolver never handed out this address.
+</Check>
+
+<Check q="You add a new VPC to the transit gateway. Its servers reach the internet, and the firewall log stays empty. Where do you look first?">
+At the route tables. Either the subnet has its own way out, for example through a NAT gateway, or the transit gateway uses a table for this VPC that does not lead to the firewall. The rules cannot be the reason, because the traffic never arrives.
+</Check>
+
+<Check q="A rule at the top blocks a site by name. A rule further down passes TCP to port 443. The site opens. Why, and what is the smallest repair?">
+The lower rule has no `flow` keyword, so it decides on the first packet, before a name can be read. Add `flow:to_server` to it. Better: replace it by rules that pass single names.
+</Check>
+
+<Check q="Why does the pattern for development and production use a mark and not simply pass?">
+`pass` ends all checks for the connection. With a mark, the connection is allowed, and the rules below still look for attacks inside it.
+</Check>
+
+<Check q="Your firewall has blocked a suspicious connection from a server. Is the case closed?">
+No. Something on this server wanted to connect, and it is still there. It may try another port or DNS next. Look at everything the server did since, separate it from the network, and find out how it got there.
+</Check>

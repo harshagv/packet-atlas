@@ -1,8 +1,8 @@
 ---
-description: What CloudFront, AWS WAF and Shield each stop, how their rules are read, which mistakes make them useless, and how to guard the way out.
-minutes: 22
+description: What CloudFront, AWS WAF and Shield each stop, how their rules are read, which mistakes make them useless, and how to find those in a log.
+minutes: 19
 checked: 2026-12-25
-keywords: [aws, amazon, waf, web acl, protection pack, shield, shield standard, shield advanced, cloudfront, managed rules, core rule set, rate-based rule, rate limit, bot control, captcha, challenge, account takeover, anti-ddos, count mode, false positive, label, origin, vpc origin, prefix list, firewall manager, network firewall, dns firewall, egress, allow list, exfiltration, dns tunnel, sni spoofing, resolved ip validation, tls inspection, suricata, log4shell, react2shell]
+keywords: [aws, amazon, waf, web acl, protection pack, shield, shield standard, shield advanced, cloudfront, managed rules, core rule set, rate-based rule, rate limit, bot control, captcha, challenge, account takeover, anti-ddos, count mode, false positive, label, origin, vpc origin, prefix list, firewall manager, log4shell, react2shell]
 reading:
   - title: 'AWS WAF Developer Guide: using rule actions'
     url: https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-action.html
@@ -22,12 +22,6 @@ reading:
   - title: 'Amazon CloudFront: restrict access with VPC origins'
     url: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html
     note: How to run a load balancer without a public address behind CloudFront.
-  - title: 'Route 53 Resolver DNS Firewall: how it works'
-    url: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resolver-dns-firewall-overview.html
-    note: What it filters, and what never reaches it.
-  - title: 'AWS Network Firewall: resolved IP validation'
-    url: https://docs.aws.amazon.com/network-firewall/latest/developerguide/route53-resolved-ip-validation.html
-    note: How a firewall checks that an address really belongs to a name.
   - title: 'AWS WAF pricing'
     url: https://aws.amazon.com/waf/pricing/
     note: Shows the prices until and from 1 February 2027 side by side.
@@ -37,7 +31,7 @@ reading:
 
 An application on AWS can have three guards. **CloudFront** takes the connections, far away from your servers. **Shield** throws away floods on layers 3 and 4. **AWS WAF** reads complete HTTP requests and compares them with a list of rules, the web ACL. The list is read from the top, and the first rule that says Block or Allow ends the reading. Two mistakes make all of this useless: a load balancer that can also be reached directly, and rules that count for ever and never block.
 
-And because no guard is perfect, two more services watch the way **out**: DNS Firewall and Network Firewall.
+These three guard the way in. For the way out and for the ways between your networks, AWS has other services. They are the subject of [the next lesson](/lessons/aws-network-defence/).
 
 This lesson is about one vendor. The ideas are not. Other clouds and CDNs have the same parts under other names.
 
@@ -64,7 +58,7 @@ Follow requests through a web ACL with five rules and a default. Then break it i
   ]}
 />
 
-The first three guard the way **in**. The last two are mostly used for the way **out**, which has [its own part below](#the-way-out). The security group does both.
+The first three guard the way **in**. The last two are mostly used for [the way **out**](/lessons/aws-network-defence/#the-way-out). The security group does both.
 
 ### Where can a web ACL stand?
 
@@ -188,37 +182,9 @@ That is the real strength of a WAF. It gives you days to update, instead of hour
 
 ### The way out
 
-Now think of the day on which somebody gets in all the same. The hijacked server wants to fetch tools, receive orders and send data. [Firewalls](/lessons/firewalls/) explains why this direction is worth guarding. On AWS there are four layers for it. Each one closes a hole that the layer before leaves open:
+All of this guards the way in. Now think of the day on which somebody gets in all the same, for example through a hole that no rule knows yet. The hijacked server wants to fetch tools, receive orders and send data. None of the services above looks in that direction.
 
-<Rows
-  label="Four layers that guard outgoing traffic on AWS"
-  columns={['Layer', 'It asks', 'What still gets past']}
-  rows={[
-    ['DNS Firewall', 'May anybody here look up this name?', 'A connection straight to an address, and a question to another resolver'],
-    ['Network Firewall, rules by name', 'Which name does the client give in TLS or HTTP?', 'A lie. The client writes this name, and may write any'],
-    ['Network Firewall, resolved IP validation', 'Did our own resolver hand out this address?', 'A bad page at a good name'],
-    ['Network Firewall, TLS inspection', 'What is inside?', 'What you leave out, and QUIC, which it cannot open. So block QUIC'],
-  ]}
-/>
-
-Start with the first two. The third is one setting, and it stops most lies without opening any traffic. By itself it asks only whether the address was handed out at all. A rule can also tie the address to one name, even for SSH or SFTP, which carry no name. The fourth reads the traffic of your own programs. It needs a certificate authority that all of them trust, and programs with <Term id="mtls">mTLS</Term> or a fixed certificate stop working. Use it only where you must see the path.
-
-**DNS is a way out of its own.** Security groups and network ACLs do not filter questions to the resolver of the VPC, and Network Firewall does not see them. So a server that may connect to nothing can still ask for `c2VjcmV0.example.net`. The question travels to the name server of `example.net`, and the first part of the name is the stolen data. This is a <Term id="dns-tunnel">DNS tunnel</Term>. Only DNS Firewall can stop it: with a list, or with its advanced rules, which look for tunnels and for names that a program has made up.
-
-**Say what is allowed, not what is forbidden.** A list of bad names is always a little late. And malicious software that is refused on one way tries the next: another port, then HTTP, then DNS. A server needs few names, so allow these and refuse the rest:
-
-1. Watch. In its traffic analysis mode, Network Firewall collects the names from HTTP and HTTPS for up to 30 days and writes a report.
-2. Go through it with the developers. Some names will surprise them too.
-3. Put the list of known bad names first, then your own list, then "refuse everything else".
-4. Let the new rules only warn at first, as with AWS WAF, and then block. For resolved IP validation, AWS advises about 24 hours, because programs still remember old DNS answers.
-
-A rough list is much better than none. But look twice at names that belong to everybody. If all of `amazonaws.com` is allowed, so is the storage bucket of the attacker. For AWS services, use VPC endpoints with a policy that names your own buckets.
-
-<Note title="New in autumn 2026, checked on 2026-12-25">
-**Resolved IP validation** came on 21 October 2026.
-
-**Next Generation policies** for Network Firewall came in November 2026. They keep two questions apart: "is this allowed?", which refuses by default, and "is this an attack?", which lets through by default. AWS recommends them for new firewalls. Most guides still show the older kind, now called Classic.
-</Note>
+Two others do. <Term id="dns-filtering">DNS Firewall</Term> checks which names your servers look up, and Network Firewall checks where they connect. The next lesson, [Network defence on AWS](/lessons/aws-network-defence/), shows how they work together, and which holes each of them leaves open.
 
 ## For software engineers
 
@@ -248,15 +214,13 @@ A rough list is much better than none. But look twice at names that belong to ev
     ['False addresses in `X-Forwarded-For`', 'Thousands of “clients” with one request each and the same TLS fingerprint', 'Count at CloudFront, by the address of the connection'],
     ['Stolen passwords, tried slowly from many addresses', 'The share of failed logins grows, but no address stands out', 'Account takeover rules on the login page; multi-factor login'],
     ['A server that has been taken over calls home', 'Questions for strange names; new destinations', 'DNS Firewall together with Network Firewall. The first alone misses connections to a plain IP address'],
-    ['Data leaves inside DNS questions', 'Many long and different names below one domain, often of type TXT', 'DNS Firewall with a list of allowed names, or its rule against tunnels; no way to other resolvers'],
-    ['A connection gives an allowed name and goes somewhere else', '`"route53_resolved_ip": false` in the log of Network Firewall', 'Resolved IP validation, first with Alert and then with Drop'],
     ['A new account in the company has no protection', 'Public load balancers without a web ACL', 'AWS Firewall Manager puts the same rules on all accounts. It needs AWS Organizations and AWS Config'],
   ]}
 />
 
 **Switch the full log on before you need it.** Without it you have only samples: up to 100 requests for each rule, from the last three hours. The full log goes to CloudWatch Logs, S3 or Firehose. The name of a log group must begin with `aws-waf-logs-`. Remember that such a log contains cookies and personal data, and hide those fields.
 
-**Know which log answers which question.** The log of AWS WAF shows what was asked on the way in. The query log of the resolver shows which names your servers looked up. The log of Network Firewall shows which name a connection gave, and which rule decided. VPC Flow Logs show how much went where, even past the firewall, but not the questions to the resolver of AWS.
+**Know which log answers which question.** The log of AWS WAF shows what was asked on the way in. The access logs of CloudFront and of the load balancer show what got through. For the way out there are [other logs](/lessons/aws-network-defence/#which-log-answers-which-question).
 
 **Set an alarm for silence too.** A sudden rise of blocked requests is news. A sudden drop to zero may be worse: perhaps the web ACL is no longer attached.
 
@@ -266,7 +230,7 @@ A rough list is much better than none. But look twice at names that belong to ev
 
 ## Try it
 
-You do not need an AWS account for the first four. The output is from 2026-12-25.
+You do not need an AWS account for the first three. The output is from 2026-12-25.
 
 ### Read a WAF log
 
@@ -310,44 +274,6 @@ Log4JRCE_HEADER  203.0.113.66  /login
 />
 
 The same address tried SQL injection before. This rule only counts, so the second attack reached the login page.
-
-### Find the leak in a DNS log
-
-Again invented entries, with the field names of the resolver's query log:
-
-```bash
-cat > dns.log <<'EOF'
-{"query_name":"www.example.com.","query_type":"A","srcaddr":"10.0.1.10"}
-{"query_name":"api.example.com.","query_type":"A","srcaddr":"10.0.1.10"}
-{"query_name":"746869732074657874206c6566742074.example.net.","query_type":"TXT","srcaddr":"10.0.1.20"}
-{"query_name":"6865206e6574776f726b20696e736964.example.net.","query_type":"TXT","srcaddr":"10.0.1.20"}
-{"query_name":"6520646e73207175657374696f6e73.example.net.","query_type":"TXT","srcaddr":"10.0.1.20"}
-{"query_name":"www.example.com.","query_type":"A","srcaddr":"10.0.1.10"}
-EOF
-```
-
-How many different names does each domain have?
-
-<Terminal
-  command={`jq -r .query_name dns.log | sort -u |
-  sed -E 's/.*\\.([^.]+\\.[^.]+)\\.$/\\1/' | sort | uniq -c | sort -rn`}
-  output={`
-   3 example.net
-   2 example.com
-`}
-/>
-
-In a real log, a tunnel has hundreds or thousands of names, and a normal domain has a few. Those three names look like nonsense. They are letters, written as numbers:
-
-<Terminal
-  command={`jq -r 'select(.query_type == "TXT") | .query_name' dns.log |
-  cut -d. -f1 | xxd -r -p`}
-  output={`
-this text left the network inside dns questions
-`}
-/>
-
-Real tunnels encrypt the text first. The strange shape of the names stays.
 
 ### Is a site behind CloudFront?
 
@@ -402,9 +328,6 @@ The first request looks like cross-site scripting, and does nothing. The core ru
     ['Your own monitoring reports an outage, and users see none', 'It runs at a hosting company, and the Anonymous IP list blocks those', 'The rule `HostingProviderIPList` in the WAF log'],
     ['An attack is in the application log and not in the WAF log', 'The side door', 'The `--resolve` test from “Try it”'],
     ['The dashboard shows attacks, and they still arrive', 'The rules only count', '`"action": "ALLOW"` next to a matching rule'],
-    ['There is a list of allowed names for the way out, and everything still gets out', 'With “strict order”, the list of Network Firewall only allows. It refuses nothing by itself', 'The default action of the policy. It should drop'],
-    ['The list works for one VPC and not for the others', '`HOME_NET` contains only the VPC in which the firewall stands', 'The variable `HOME_NET` in the rule group or the policy'],
-    ['`example.com` is allowed, but `www.example.com` does not resolve', 'DNS Firewall needs two entries: `example.com` and `*.example.com`. For Network Firewall, `.example.com` covers both', 'The entry in the query log with the action `BLOCK`'],
   ]}
 />
 
@@ -420,10 +343,6 @@ An attacker creates a CloudFront distribution of their own, without a web ACL, a
 
 <Check q="A customer cannot upload a photo and gets 403. Your application log shows nothing. What do you ask for, and what is the smallest fix?">
 Ask for the time and the public address of the customer, and look up the entry in the WAF log. If it names the rule for large bodies, set only that rule to Count, and add your own rule that blocks its label everywhere except on the upload path.
-</Check>
-
-<Check q="Your servers may only look up names on a list. A hijacked server sends data to the attacker all the same, and the query log shows nothing. How, and what stops it?">
-It connects straight to an IP address, so there is no question to refuse. If Network Firewall allows by name, the server may also give a false one. Resolved IP validation stops both: your resolver never handed out this address.
 </Check>
 
 <Check q="A new hole in your framework becomes public tonight. The managed rules already block it. Can the update wait until next month?">

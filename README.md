@@ -21,13 +21,14 @@ Site: https://packet-atlas.harshagv.me, with all lessons on the [contents page](
 15. [Web security in the browser](src/content/lessons/browser-security.mdx)
 16. [Firewalls](src/content/lessons/firewalls.mdx)
 17. [DDoS](src/content/lessons/ddos.mdx)
-18. [Web protection on AWS](src/content/lessons/aws-web-protection.mdx)
-19. [VPN and enterprise WAN](src/content/lessons/vpn-wan.mdx)
-20. [Zero Trust access](src/content/lessons/zero-trust.mdx)
-21. [Email security](src/content/lessons/email-security.mdx)
-22. [Linux networking and overlays](src/content/lessons/linux-networking.mdx), with labs for [namespaces](labs/netns/README.md) and [VLANs](labs/vlan/README.md)
-23. [Kubernetes networking](src/content/lessons/kubernetes.mdx), with a [lab](labs/kind/README.md)
-24. [Performance, troubleshooting and practice](src/content/lessons/practice.mdx)
+18. [VPN and enterprise WAN](src/content/lessons/vpn-wan.mdx)
+19. [Zero Trust access](src/content/lessons/zero-trust.mdx)
+20. [Email security](src/content/lessons/email-security.mdx)
+21. [Linux networking and overlays](src/content/lessons/linux-networking.mdx), with labs for [namespaces](labs/netns/README.md) and [VLANs](labs/vlan/README.md)
+22. [Kubernetes networking](src/content/lessons/kubernetes.mdx), with a [lab](labs/kind/README.md)
+23. [Web protection on AWS](src/content/lessons/aws-web-protection.mdx)
+24. [Network defence on AWS](src/content/lessons/aws-network-defence.mdx), with a guide to a workshop
+25. [Performance, troubleshooting and practice](src/content/lessons/practice.mdx)
 
 The [casebook](src/data/cases.ts) then has 34 broken networks to practise on, with hints and answers, and 22 quick questions.
 

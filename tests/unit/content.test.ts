@@ -25,14 +25,14 @@ const lessons = readdirSync(folder)
   .map((f) => ({ slug: f.replace('.mdx', ''), text: readFileSync(new URL(f, folder), 'utf8') }));
 
 describe('the course', () => {
-  it('has 24 lessons with different addresses', () => {
-    expect(LESSONS).toHaveLength(24);
-    expect(new Set(LESSONS.map((l) => l.slug)).size).toBe(24);
+  it('has 25 lessons with different addresses', () => {
+    expect(LESSONS).toHaveLength(25);
+    expect(new Set(LESSONS.map((l) => l.slug)).size).toBe(25);
   });
 
   it('has the two reading paths from the brief, and AWS for security engineers', () => {
-    expect(PATHS.software.lessons).toEqual([1, 2, 4, 6, 8, 9, 11, 13, 14, 23, 24]);
-    expect(PATHS.security.lessons).toEqual([1, 2, 3, 6, 8, 10, 11, 12, 15, 16, 17, 18, 19, 20, 21, 24]);
+    expect(PATHS.software.lessons).toEqual([1, 2, 4, 6, 8, 9, 11, 13, 14, 22, 25]);
+    expect(PATHS.security.lessons).toEqual([1, 2, 3, 6, 8, 10, 11, 12, 15, 16, 17, 18, 19, 20, 23, 24, 25]);
   });
 
   it('gives every glossary term a real lesson', () => {

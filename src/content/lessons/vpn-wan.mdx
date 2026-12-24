@@ -139,7 +139,7 @@ Three cures, best first:
   ]}
 />
 
-Why is <Term id="vpc-peering">peering</Term> not transitive? Because each side only knows the routes of its direct partner, and the cloud does not forward traffic from one peering into another. With 4 networks you need 6 links, and with 10 you need 45. That is when people move to <Term id="hub-and-spoke">hub and spoke</Term>.
+Why is <Term id="vpc-peering">peering</Term> not transitive? Because each side only knows the routes of its direct partner, and the cloud does not forward traffic from one peering into another. With 4 networks you need 6 links, and with 10 you need 45. That is when people move to <Term id="hub-and-spoke">hub and spoke</Term>. A hub is also a good place for [one firewall for all networks](/lessons/aws-network-defence/#a-firewall-sees-what-the-routes-bring).
 
 A <Term id="private-endpoint">private endpoint</Term> is the smallest connection. The others join networks, and this one publishes a single service. The most common fault with it is DNS: the name still leads to the public address, so traffic takes the old way or is refused.
 
