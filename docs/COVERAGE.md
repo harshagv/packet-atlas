@@ -2,7 +2,7 @@
 
 Where each source goes, and what was wrong or missing in it. Sources were used for facts and coverage only. No wording, structure or image was copied.
 
-Read on 2026-12-22 and 2026-12-23.
+Read on 2026-12-22 and 2026-12-23. The Cloudflare pages were read on 2026-12-24.
 
 **Status words**
 
@@ -50,30 +50,30 @@ Because they come from the lessons, these two files cannot show what the lessons
 | Instagram post DcQqJjpyN3C | Unavailable | 1 | The brief says it cannot be opened. A1 is an original drawing. |
 | [AWS: web server vs application server](https://aws.amazon.com/compare/the-difference-between-web-server-and-application-server/) | Read | 9 | Contradicts itself on whether the two are the same. Lesson 9 links to it and says so. |
 | Computer Networking Fundamentals (course named in the notes) | Partly read | 3, 21 | Probably [this iximiuz Labs course](https://labs.iximiuz.com/courses/computer-networking-fundamentals). Only its landing page is open. Please confirm. Lessons 3 and 21 were written without its content. Lesson 21 links to it. |
-| Cloudflare: internet protocol | Unavailable | 4 | Taught from RFC 4632, RFC 1918 and RFC 4291. See the note on Cloudflare below. |
+| [Cloudflare: internet protocol](https://www.cloudflare.com/learning/network-layer/internet-protocol/) | Read | 4, 5 | Added to lesson 4: the fields of the IP header. |
 | [AWS: what is CIDR](https://aws.amazon.com/what-is/cidr/) | Read | 4 | Its /23 example is wrong: a /23 is two /24 networks. Leaves out /31 and reserved addresses. Lesson 4 links to it and says so. |
 | [Amazon Route 53 guide](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/welcome-dns-service.html) | Read | 8 | Good walk from root to authoritative. Does not say that the cache is checked first. |
-| Cloudflare: DNS cache poisoning | Unavailable | 8 | Taught from RFC 5452 and RFC 4033. |
-| Cloudflare: DNS over TLS | Unavailable | 8 | Taught from RFC 7858 and RFC 8484. |
+| [Cloudflare: DNS cache poisoning](https://www.cloudflare.com/learning/dns/dns-cache-poisoning/) | Read | 8 | Added: a changed or captured resolver, censorship, and that many domains are not signed. |
+| [Cloudflare: DNS over TLS](https://www.cloudflare.com/learning/dns/dns-over-tls/) | Read | 8 | Says DoT adds TLS on top of UDP. It uses TCP. The table in lesson 8 now names the transport. |
 | LinkedIn: DNS post (7113122383904829441) | Partly read | 8 | Guest view. Calls the resolver's own walk "recursive". It is iterative. |
-| Cloudflare: public key encryption, what is SSL, how SSL works, TLS handshake (4 pages) | Unavailable | 10, 11 | Taught from RFC 5280, RFC 9525, RFC 9846 and tests with OpenSSL. |
+| Cloudflare: [public key encryption](https://www.cloudflare.com/learning/ssl/how-does-public-key-encryption-work/), [what is SSL](https://www.cloudflare.com/learning/ssl/what-is-ssl/), [how SSL works](https://www.cloudflare.com/learning/ssl/how-does-ssl-work/), [TLS handshake](https://www.cloudflare.com/learning/ssl/what-happens-in-a-tls-handshake/) | Read | 10, 11 | Added to lesson 10: DV, OV and EV, many names in one certificate. Three errors, see below. |
 | [TutorialsTeacher: how SSL works](https://www.tutorialsteacher.com/https/how-ssl-works) | Read | 10, 11 | RSA key transport. Lists DSA as encryption. It only signs. |
 | [IBM: how a connection is established](https://www.ibm.com/docs/en/cics-tg-multi/9.2.0?topic=ssl-how-connection-is-established) | Read | 11 | RSA key transport, specific to one Java library. |
 | [DevOpsCube: self-signed certificates](https://devopscube.com/create-self-signed-certificates-openssl/) | Read | 10 | Calls a certificate signed by a private CA "self-signed". Leaves the key unencrypted without saying so. |
 | [dev.to: HTTPS, CORS, CSP](https://dev.to/ahmedatefae/web-security-knowledge-you-must-understand-it-part-i-https-tls-ssl-cors-csp-298l) | Read | 11, 15 | Wrong that CORS protects the server and that CSP stops SQL injection. |
 | LinkedIn: Alex Xu on HTTPS (6927644079627382784) | Partly read | 11 | "Binary code" and RSA key transport. |
 | [ByteByteGo EP124: SSH](https://blog.bytebytego.com/p/ep124-how-does-ssh-work) | Read | 12 | Three layers only. No key exchange or host key check, so those come from RFC 4251 to 4254. |
-| Cloudflare: CDN benefits, static and dynamic caching (2 pages) | Unavailable | 13 | Taught from RFC 9111 and RFC 5861. |
+| Cloudflare: [CDN benefits](https://www.cloudflare.com/learning/cdn/cdn-benefits/), [static and dynamic content](https://www.cloudflare.com/learning/cdn/caching-static-and-dynamic-content/) | Read | 13 | Added: pages that are partly personal, ESI, code at the edge, compression. Calls edge code "cached". Its speed figures have no source and were not used. |
 | [Palo Alto: layer 3 vs layer 7 firewall](https://www.paloaltonetworks.com/cyberpedia/layer-3-vs-layer-7-firewall) | Partly read | 16 | Says layer 3 firewalls filter ports. Ports are layer 4. Nothing on stateful filtering. Lesson 16 links to it and says so. |
-| Cloudflare: application layer DDoS | Unavailable | 17 | Taught from RFC 4732, RFC 4987, and pages by CISA and Google. |
-| Cloudflare: IPsec vs SSL VPN, leaving MPLS, network modernisation (3 pages) | Unavailable | 18 | Taught from RFC 4301, 4303, 4364, 4459 and 7296, and a tunnel in a test network. |
-| Cloudflare: Zero Trust, SDP, browser isolation (3 pages) | Unavailable | 19 | Taught from NIST SP 800-207, NCSC, CISA and the SDP specification of the Cloud Security Alliance. |
-| Cloudflare: DMARC/DKIM/SPF, attachments, phishing, spam (4 pages) | Unavailable | 20 | Taught from RFC 9989, 7208, 6376 and 7960, and sender rules of Google and Microsoft. |
+| [Cloudflare: application layer DDoS](https://www.cloudflare.com/learning/ddos/application-layer-ddos-attack/) | Read | 17 | Added: reputation lists, with their limit. |
+| Cloudflare: [IPsec vs SSL VPN](https://www.cloudflare.com/learning/network-layer/ipsec-vs-ssl-vpn/), [leaving MPLS](https://www.cloudflare.com/learning/network-layer/how-to-migrate-from-mpls/), [network modernisation](https://www.cloudflare.com/learning/network-layer/how-to-prepare-for-network-modernization-projects/) | Read | 18 | Added: portal and tunnel, why SD-WAN alone is not enough for people outside an office, comparing with the first measurements. Left out: how to win over managers, and product steps. |
+| Cloudflare: [Zero Trust](https://www.cloudflare.com/learning/access-management/how-to-implement-zero-trust/), [SDP](https://www.cloudflare.com/learning/access-management/software-defined-perimeter/), [browser isolation](https://www.cloudflare.com/learning/access-management/what-is-browser-isolation/) | Read | 19, 8 | Added: three forms of browser isolation, isolation on the device, and DNS filtering in lesson 8. |
+| Cloudflare: [DMARC, DKIM and SPF](https://www.cloudflare.com/learning/email-security/dmarc-dkim-spf/), [attachments](https://www.cloudflare.com/learning/email-security/email-attachments/), [phishing](https://www.cloudflare.com/learning/email-security/how-to-prevent-phishing/), [spam](https://www.cloudflare.com/learning/email-security/how-to-stop-spam-emails/) | Read | 20 | Added: signs of a false message, what spam is and how filters decide, kinds of attachments. Two errors, see below. Left out: the US law on advertising mail. |
 | [aiengineer.net: pod networking from scratch](https://aiengineer.net/tech/kubernetes/kubernetes-pod-networking-from-scratch) | Partly read | 21, 22 | Useful order: namespace, veth, bridge, tunnel. kube-proxy part covers only iptables and IPVS. Lessons 21 and 22 link to it. |
 | [freeCodeCamp: Kubernetes networking](https://www.freecodecamp.org/news/kubernetes-networking-tutorial-for-developers) | Partly read | 22 | Ingress NGINX as the default, Endpoints instead of EndpointSlices, a NetworkPolicy without DNS egress. Lesson 22 links to it and names the first two. |
 | ITNext: Kubernetes networking maze | Unavailable | 22 | HTTP 403 to automated reading. Taught from kubernetes.io. |
 
-**Cloudflare.** All 20 listed pages refused automated reading with HTTP 403. The block was respected. The topics are covered from RFCs and other primary sources, and the pages can still be linked for readers. To have them checked for coverage, paste their text into `_sources/`.
+**Cloudflare.** The site refuses automated reading with HTTP 403, and that was respected. On 2026-12-24 the author of this project saved all 20 pages by hand, and they were compared with the lessons. Most of their content was already covered from RFCs and other primary sources. The table names what was added, each time checked against a primary source where there is one. The errors in the pages are listed in [FACT_CHECKS.md](FACT_CHECKS.md). The saved pages are not in the repository.
 
 ## Primary sources from section 7 of the brief
 
@@ -100,14 +100,14 @@ Because they come from the lessons, these two files cannot show what the lessons
 | Cookies | how-web-works | Lesson 9 for how they work. Lesson 15 for the flags. |
 | Idle limits and keep-alive | notes | Lesson 9 for proxies. Lesson 14 for NAT. |
 | TLS termination | none | Lesson 11. Lesson 13 links to it by way of layer 4 and layer 7. |
-| CDN and caching | Cloudflare (2 pages, unavailable) | Lesson 13 |
+| CDN and caching | Cloudflare (2 pages) | Lesson 13 |
 | CORS and CSP | dev.to | Lesson 15 |
-| DNS poisoning and private DNS | Cloudflare (2 pages, unavailable) | Lesson 8 |
+| DNS poisoning, private DNS and DNS filtering | Cloudflare (2 pages) | Lesson 8 |
 | Stateful filtering | Palo Alto, notes | Lesson 16. Lesson 14 has the same table for NAT. |
 | SYN flood | notes | Lesson 6 for the handshake. Lesson 17 for the attack among others. |
 | Amplification | notes | Lesson 17. Lessons 7 and 8 mention it. |
-| VPN and Zero Trust | Cloudflare (6 pages, unavailable) | Lesson 18 for tunnels. Lesson 19 for access. |
-| SPF, DKIM and DMARC | Cloudflare (4 pages, unavailable) | Lesson 20 |
+| VPN and Zero Trust | Cloudflare (6 pages) | Lesson 18 for tunnels. Lesson 19 for access. |
+| SPF, DKIM and DMARC | Cloudflare (4 pages) | Lesson 20 |
 | VLAN | course, notes | Lesson 3 for the idea. Lesson 21 next to VXLAN, with a lab. |
 | Namespaces, veth and bridges | aiengineer.net, course | Lesson 21 |
 | Service mesh and mTLS | notes | Lesson 11 for mTLS. Lesson 22 for the mesh. |

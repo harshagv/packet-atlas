@@ -53,10 +53,17 @@ Claims in the sources that are wrong, out of date or easy to misread, and what t
 | Agent forwarding is safe because the key stays at home | Others on the remote host with enough rights can use the agent | [ssh_config(5)](https://man.openbsd.org/ssh_config) |
 | One address allows 65,535 connections through NAT | That limit is per destination | [AWS NAT gateway](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-basics.html), and seen in the test network |
 | NAT is a firewall | Dropping unknown packets is a side effect | [RFC 4787](https://www.rfc-editor.org/rfc/rfc4787) section 5 separates filtering from mapping |
-
 | DMARC is RFC 7489, and `pct=10` starts slowly | RFC 9989 replaced it in May 2026. `pct` is gone, `t=y` asks for one level milder. | [RFC 9989](https://www.rfc-editor.org/rfc/rfc9989) |
 | Everybody should end at `p=reject` | Good for domains that only send notifications. The standard warns about domains whose people write to mailing lists. | RFC 9989 |
 | SPF protects the From line | It checks the envelope sender only. More than ten lookups are a permanent error. | [RFC 7208](https://www.rfc-editor.org/rfc/rfc7208) section 4.6.4 |
+| DNS over TLS adds TLS on top of UDP (Cloudflare) | It runs over TCP, port 853. DNS over QUIC is the one that uses UDP. | [RFC 7858](https://www.rfc-editor.org/rfc/rfc7858) section 3.1, [RFC 9250](https://www.rfc-editor.org/rfc/rfc9250) |
+| The client verifies a certificate with the CA that issued it (Cloudflare) | It checks the signatures by itself, with the roots that it has | [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280) section 6 |
+| A message authentication code is a signature that proves who the server is (Cloudflare) | Both sides have the key of the MAC. The certificate and the signature in the handshake prove identity. | RFC 9846 |
+| The server hello of TLS 1.3 contains the certificate (Cloudflare) | It is a message of its own, sent later and encrypted | RFC 9846 |
+| Code that runs at the edge is cached content (Cloudflare) | It runs for each request. A cache stores an answer and uses it again. | [RFC 9111](https://www.rfc-editor.org/rfc/rfc9111) |
+| With IPsec everybody sees the whole network, with a TLS VPN single programs (Cloudflare) | The rules on the gateway decide. IPsec has them built in, as a policy database. | [RFC 4301](https://www.rfc-editor.org/rfc/rfc4301) section 4.4.1 |
+| DMARC acts on mail that fails SPF or DKIM (Cloudflare) | It fails only if neither gives an aligned pass | RFC 9989 |
+| Opening a spam message tells the sender (Cloudflare) | Only if the program loads something from the web, such as an image | How SMTP and HTML mail work. No primary source was found that says it in one place. |
 | MPLS is private, so it is safe | It separates customers. It does not encrypt. | [RFC 4364](https://www.rfc-editor.org/rfc/rfc4364) |
 | IKEv1 is one of two current versions | It was retired in April 2023 | [RFC 9395](https://www.rfc-editor.org/rfc/rfc9395) |
 | A VXLAN isolates and protects | It separates. It has no password and no encryption. | [RFC 7348](https://www.rfc-editor.org/rfc/rfc7348) section 7 |
@@ -120,6 +127,15 @@ Values used in lesson 23, A26 and the casebook, all checked on 2026-12-24:
 - A resolver on Linux waits 5 seconds before it asks again ([resolv.conf(5)](https://man7.org/linux/man-pages/man5/resolv.conf.5.html)). nginx waits 60 seconds for the application (`proxy_read_timeout`).
 
 **Where practice differs from the standard.** RFC 6298 repeats a SYN after 1 second and then doubles the wait: 1, 3, 7 seconds. Lesson 1 and A1 show that. Current Linux repeats the first few at a steady pace. The test network showed 1, 2, 3, 4, 5, 7 and 11 seconds. Lesson 6 says so.
+
+Values added after reading the Cloudflare pages, all checked on 2026-12-24:
+
+- Fields of the IPv4 header, and 65,535 bytes as the largest packet: [RFC 791](https://www.rfc-editor.org/rfc/rfc791) section 3.1. "Hop limit" and "next header": [RFC 8200](https://www.rfc-editor.org/rfc/rfc8200) section 3.
+- Extended DNS Errors 15 blocked, 16 censored, 17 filtered: [RFC 8914](https://www.rfc-editor.org/rfc/rfc8914). The line `EDE: 17 (Filtered)` was seen with `dig` 9.20 and a BIND resolver with a list, in a container without a network.
+- "Many well-known domains are still not signed": six of eight that were asked had no DS record.
+- Office blocks macros in files from the internet by default since 2022, on Windows ([Microsoft](https://learn.microsoft.com/en-us/microsoft-365-apps/security/internet-macros-blocked)).
+- "A quarter or less" for compressed HTML: the pages of lessons 8 and 9 shrink to 19% and 16% with gzip.
+- Portal and tunnel as the two forms of a TLS VPN: [NIST SP 800-113](https://csrc.nist.gov/pubs/sp/800/113/final) section 2.2.
 
 ## How the command output was made
 
