@@ -2,7 +2,7 @@
 
 Networking explained one packet at a time, for software engineers and security engineers. Each lesson has a short explanation, an animation you control, commands to try, and a way to find the fault when it breaks.
 
-Site: https://packet-atlas.harshagv.me
+Site: https://packet-atlas.harshagv.me, with all lessons on the [contents page](https://packet-atlas.harshagv.me/lessons/)
 
 1. [Journey of a web request](src/content/lessons/web-request.mdx)
 2. [Models and encapsulation](src/content/lessons/layers.mdx)

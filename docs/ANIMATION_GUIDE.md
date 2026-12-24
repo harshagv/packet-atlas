@@ -77,7 +77,7 @@ If none of these fits, add a new stage in `src/engine/stages`. That is a change 
 ## What the engine does for you
 
 - Play, pause, previous, next, restart, speed, scrubber, and the arrow, Home and End keys.
-- Nothing plays by itself. Playing stops when the drawing leaves the screen.
+- Nothing in a lesson plays by itself. Playing stops when the drawing leaves the screen.
 - With `prefers-reduced-motion`, steps change at once and nothing glides.
 - The whole scene is also in the page as text. Readers without JavaScript get that text and the first picture.
 
@@ -89,6 +89,12 @@ If none of these fits, add a new stage in `src/engine/stages`. That is a change 
 - In a browser at 390 px and 1440 px: no text overlaps, leaves its box or the drawing, or is hidden by a packet, and none is smaller than 11 px.
 
 They cannot tell you whether the drawing is clear. Look at it.
+
+## The drawing at the top of the home page
+
+The five maps are not a scene. They introduce the site, so they have their own small files: [atlas.ts](../src/lib/atlas.ts) holds the places, the story and the geometry as pure functions, [Atlas.astro](../src/components/Atlas.astro) draws them, and [home.ts](../src/scripts/home.ts) moves them.
+
+This is the only drawing that plays by itself. It may do that because nothing in it can be missed: the scroll journey further down tells the same story with full captions. It has a pause button, it stops when it leaves the screen, and with `prefers-reduced-motion` it stands still and shows every stage at once. The tests compare it with A1: the same devices read the same layers, and there is no TLS after the load balancer.
 
 ## Colours
 
