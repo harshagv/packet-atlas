@@ -150,7 +150,7 @@ The third question settles most arguments. The confirmation comes from the opera
 
 **Do not begin with a restart.** It removes the evidence, and the fault comes back on another day. Save `ss -tanp`, the last log lines and the time first. That takes ten seconds.
 
-**Set limits on purpose.** Every wait needs a timeout. Every repeat needs a pause that grows, and a last attempt. Otherwise a short fault turns into a flood of your own making. See <a href="/lessons/load-balancing/#timeouts-retries-and-circuit-breakers">lesson 13</a>.
+**Set limits on purpose.** Every wait needs a timeout. Every repeat needs a pause that grows, and a last attempt. Otherwise a short fault turns into a flood of your own making. See [lesson 13](/lessons/load-balancing/#timeouts-retries-and-circuit-breakers).
 
 ## For security engineers
 
@@ -177,7 +177,7 @@ The same signs can be a fault or an attack. Begin with the harmless explanation,
 
 **Remove your scaffolding.** A test rule, a running `iperf3 -s`, a debug container with every tool in it: each one is a door that nobody remembers. Give it an end date when you create it.
 
-**Leave some ICMP alive.** A network that blocks all of it cannot report packets that are too large, and nobody can trace a path in it. See <a href="/lessons/ip-addressing/#icmp-the-networks-error-messages">lesson 4</a>.
+**Leave some ICMP alive.** A network that blocks all of it cannot report packets that are too large, and nobody can trace a path in it. See [lesson 4](/lessons/ip-addressing/#icmp-the-networks-error-messages).
 
 ## Try it
 
@@ -224,7 +224,7 @@ HOST: laptop        Loss%   Snt   Last   Avg  Best  Wrst StDev
 `}
 />
 
-`mtr` is traceroute and ping in one. Read the column `Avg` from top to bottom and look for the place where it jumps and stays high. Here the line between the first and the second router adds about 6 ms, and the next one as much again. `Loss%` counts only if it continues to the last line. The casebook has <a href="/cases/#loss-in-the-middle">a case about this</a>.
+`mtr` is traceroute and ping in one. Read the column `Avg` from top to bottom and look for the place where it jumps and stays high. Here the line between the first and the second router adds about 6 ms, and the next one as much again. `Loss%` counts only if it continues to the last line. The casebook has [a case about this](/cases/#loss-in-the-middle).
 
 ### Measure your own line
 
@@ -279,7 +279,7 @@ Sometimes the tool is what misleads you.
   ]}
 />
 
-**Now practise.** The <a href="/cases/">casebook</a> has 34 cases. Each begins with what you would see, gives hints one at a time, and ends with the command that proves the answer. If you have ten minutes, begin with <a href="/cases/#who-is-slow">three users, three slow pages</a> and <a href="/cases/#a-cannot-reach-b">"Service A cannot talk to service B"</a>.
+**Now practise.** The [casebook](/cases/) has 34 cases. Each begins with what you would see, gives hints one at a time, and ends with the command that proves the answer. If you have ten minutes, begin with [three users, three slow pages](/cases/#who-is-slow) and ["Service A cannot talk to service B"](/cases/#a-cannot-reach-b).
 
 ## Check yourself
 

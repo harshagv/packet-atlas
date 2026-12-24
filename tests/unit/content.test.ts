@@ -51,6 +51,10 @@ describe.each(lessons)('lesson $slug', ({ slug, text }) => {
     expect(count).toBeLessThanOrEqual(5);
   });
 
+  it('writes links in Markdown, so that they also work below /packet-atlas/', () => {
+    expect(text.match(/<a\s[^>]*href=["{]/g) ?? []).toEqual([]);
+  });
+
   it('shows only animations that belong to it', () => {
     const shown = [...text.matchAll(/<SceneFigure id="(\w+)"/g)].map((m) => m[1] ?? '');
     expect(shown.length).toBeGreaterThan(0);
