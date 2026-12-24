@@ -2,7 +2,7 @@
 description: How floods of traffic, connections or requests take a service down, which defence fits which attack, and what to prepare before the first one.
 minutes: 16
 checked: 2026-12-23
-keywords: [ddos, dos, denial of service, botnet, volumetric, amplification, reflection, syn flood, http flood, rapid reset, slowloris, rate limiting, token bucket, scrubbing, anycast, black hole, rtbh, flowspec, bcp 38, spoofing, waf, cdn]
+keywords: [ddos, dos, denial of service, botnet, volumetric, amplification, reflection, syn flood, http flood, rapid reset, slowloris, rate limiting, token bucket, scrubbing, anycast, black hole, rtbh, flowspec, bcp 38, spoofing, waf, cdn, ip reputation]
 reading:
   - title: 'RFC 4732: Internet Denial-of-Service Considerations'
     url: https://www.rfc-editor.org/rfc/rfc4732
@@ -92,6 +92,7 @@ A filter only helps **before** the narrow place. If your link is full, no box be
     ['SYN cookies', 'The server remembers nothing until the client has answered', 'SYN floods on that server'],
     ['Rate limit', 'Each client gets a budget', 'Floods from few addresses, and expensive pages'],
     ['WAF and challenges', 'Looks at requests and tests whether a real browser sends them', 'Application attacks'],
+    ['Reputation lists', 'Refuses addresses that took part in earlier attacks', 'Known botnets. A hijacked camera in a normal home has a clean record, so never rely on this alone'],
   ]}
 />
 

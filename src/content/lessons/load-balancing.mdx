@@ -2,7 +2,7 @@
 description: Layer 4 against layer 7, health checks and draining, X-Forwarded-For read the safe way, timeouts and retries, and what a CDN may cache.
 minutes: 23
 checked: 2026-12-23
-keywords: [proxy, reverse proxy, forward proxy, transparent proxy, load balancer, layer 4, layer 7, round robin, least connections, health check, draining, sticky session, direct server return, dsr, x-forwarded-for, proxy protocol, timeout, retry, circuit breaker, cdn, cache-control, etag, purge, origin]
+keywords: [proxy, reverse proxy, forward proxy, transparent proxy, load balancer, layer 4, layer 7, round robin, least connections, health check, draining, sticky session, direct server return, dsr, x-forwarded-for, proxy protocol, timeout, retry, circuit breaker, cdn, cache-control, etag, purge, origin, esi, edge functions, compression, dynamic content]
 reading:
   - title: 'RFC 9111: HTTP Caching'
     url: https://www.rfc-editor.org/rfc/rfc9111
@@ -25,12 +25,15 @@ reading:
   - title: 'gRPC: load balancing'
     url: https://grpc.io/blog/grpc-load-balancing/
     note: Why one long connection defeats a layer 4 balancer, and the ways out.
+  - title: 'W3C Note: ESI Language Specification 1.0'
+    url: https://www.w3.org/TR/esi-lang
+    note: The markers for pages that the edge puts together. From 2001, and never made a standard.
   - title: 'Cloudflare: benefits of a CDN'
     url: https://www.cloudflare.com/learning/cdn/cdn-benefits/
     note: A short overview for beginners.
   - title: 'Cloudflare: caching static and dynamic content'
     url: https://www.cloudflare.com/learning/cdn/caching-static-and-dynamic-content/
-    note: Which kind of content can be cached, in simple words.
+    note: Which kind of content can be cached, in simple words. It also calls code that runs at the edge “cached”.
 ---
 
 ## In one minute
@@ -159,6 +162,16 @@ The origin decides with one header, `Cache-Control`.
 **Static or dynamic is the wrong question.** Ask instead: is this answer the same for everybody, and for how long? A list of prices is made by a program, and may still be cached for a minute. At a thousand requests per second, one minute saves nearly 60,000 calls.
 
 If an answer depends on a request header, name it in `Vary`. Otherwise the French page may be served to somebody who asked for English.
+
+### Pages that are the same except for one line
+
+Often only the name and the shopping cart are personal, and the rest of the page is the same for everybody. There are three ways to cache the rest:
+
+- **Fetch the personal part separately.** The page comes from the cache, and a small script asks an API for the cart. This works with every CDN.
+- **Put the page together at the edge.** The stored page contains a marker, and the edge fills in a fresh part. The markup for this is <Term id="esi">Edge Side Includes</Term>, or ESI. Not every CDN supports it.
+- **Run code at the edge.** Small functions inside the CDN build or change the answer. This is not caching. The code runs for each request, and if it needs your database, the long way is back.
+
+What cannot be cached can still be made smaller. HTML, CSS and JSON often shrink to a quarter or less with gzip or Brotli. Images and video are compressed already. Send `Vary: Accept-Encoding`, so that a cache keeps the versions apart.
 
 ## For software engineers
 
