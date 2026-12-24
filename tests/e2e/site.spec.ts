@@ -76,15 +76,21 @@ test.describe('with reduced motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
   test('the five maps stand still and show every stage, until the reader starts them', async ({ page }) => {
+    // The test moves the clock itself. Otherwise a busy computer misses the first words.
+    await page.clock.install();
     await page.goto('');
     const maps = page.locator('.atlas-svg:visible');
     await expect(maps.locator('.held').first()).toBeVisible();
     await expect(maps.locator('.traveller')).toBeHidden();
     await expect(page.locator('#atlas-says')).toContainText('gains a header on every map');
+    await page.clock.pauseAt(Date.now() + 3_600_000);
     await page.getByRole('button', { name: 'Play' }).click();
+    await page.clock.runFor(200);
     await expect(maps.locator('.traveller')).toBeVisible();
     await expect(maps.locator('.held').first()).toBeHidden();
     await expect(page.locator('#atlas-says')).toHaveText('The browser writes a request.');
+    await page.clock.runFor(4_000);
+    await expect(page.locator('#atlas-says')).not.toHaveText('The browser writes a request.');
   });
 });
 
