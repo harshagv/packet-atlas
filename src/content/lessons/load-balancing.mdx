@@ -125,6 +125,8 @@ X-Forwarded-For: 198.51.100.7, 203.0.113.5
 
 **Read it from the right.** Skip the addresses of your own proxies. The first one that is not yours is the last address that somebody you trust has seen. Everything to the left of it is a claim. Here the client is `203.0.113.5`, and `198.51.100.7` is made up.
 
+Not every product does this for you. If you tell a rate limit of AWS WAF to use this header, it takes the address on the left. [Web protection on AWS](/lessons/aws-web-protection/) shows what follows from that.
+
 ### Timeouts, retries and circuit breakers
 
 **Timeouts** should get shorter from the outside in. If the browser waits 30 seconds, the proxy 60 and the application 90, then the servers keep working on answers that nobody wants any more. Turn it round.
@@ -143,6 +145,8 @@ A <Term id="cdn">CDN</Term> puts servers close to your users. You gain four thin
 - **Load.** The <Term id="origin-server">origin</Term>, your own server, answers only what the edge does not have.
 - **Size.** A CDN can take in more traffic than you can, which matters in an attack.
 - **Failure.** Some CDNs can go on serving an old copy while your origin is down.
+
+In an attack, this helps only if nobody can reach the origin directly. The same lesson on AWS shows [how to close that side door](/lessons/aws-web-protection/#the-side-door).
 
 ### What may be cached?
 

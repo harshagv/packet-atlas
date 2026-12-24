@@ -1,0 +1,344 @@
+---
+description: What CloudFront, AWS WAF and Shield each stop, in which order the rules are read, and the two mistakes that make them useless.
+minutes: 17
+checked: 2026-12-25
+keywords: [aws, amazon, waf, web acl, protection pack, shield, shield standard, shield advanced, cloudfront, managed rules, core rule set, rate-based rule, rate limit, bot control, captcha, challenge, account takeover, anti-ddos, count mode, false positive, label, origin, vpc origin, prefix list, firewall manager, network firewall, dns firewall, log4shell, react2shell]
+reading:
+  - title: 'AWS WAF Developer Guide: using rule actions'
+    url: https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-action.html
+    note: What Allow, Block, Count, CAPTCHA and Challenge do, and which of them end the reading.
+  - title: 'AWS WAF Developer Guide: AWS Managed Rules rule groups list'
+    url: https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-list.html
+    note: Every rule in every group, with its usual action and its label.
+  - title: 'AWS WAF Developer Guide: best practices for intelligent threat mitigation'
+    url: https://docs.aws.amazon.com/waf/latest/developerguide/waf-managed-protections-best-practices.html
+    note: Where the expensive groups belong in the order.
+  - title: 'AWS WAF Developer Guide: testing and tuning'
+    url: https://docs.aws.amazon.com/waf/latest/developerguide/web-acl-testing.html
+    note: From Count to Block without breaking the site.
+  - title: 'AWS Shield Advanced: capabilities and options'
+    url: https://docs.aws.amazon.com/waf/latest/developerguide/ddos-advanced-summary-capabilities.html
+    note: What the subscription adds, and what it does not cover.
+  - title: 'Amazon CloudFront: restrict access with VPC origins'
+    url: https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-vpc-origins.html
+    note: How to run a load balancer without a public address behind CloudFront.
+  - title: 'AWS WAF pricing'
+    url: https://aws.amazon.com/waf/pricing/
+    note: Shows the prices until and from 1 February 2027 side by side.
+---
+
+## In one minute
+
+An application on AWS can have three guards. **CloudFront** takes the connections, far away from your servers. **Shield** throws away floods on layers 3 and 4. **AWS WAF** reads complete HTTP requests and compares them with a list of rules, the web ACL. The list is read from the top, and the first rule that says Block or Allow ends the reading. Two mistakes make all of this useless: a load balancer that can also be reached directly, and rules that count for ever and never block.
+
+This lesson is about one vendor. The ideas are not. Other clouds and CDNs have the same parts under other names.
+
+## Animation
+
+Follow requests through a web ACL with five rules and a default. Then break it in three ways that happen in real companies. The numbers are examples.
+
+<SceneFigure id="A27" />
+
+## How it works
+
+### Which service stops what?
+
+<Rows
+  label="AWS services that protect an application, and their limits"
+  columns={['Service', 'Looks at', 'Stops', 'Cannot stop']}
+  rows={[
+    ['CloudFront', 'Connections and HTTP', 'Broken connections. Answers what it can from its cache', 'A proper request with a bad intention'],
+    ['Shield Standard', 'Layers 3 and 4', 'Common floods, such as SYN floods and UDP reflection. Always on, no charge', 'A flood of proper requests'],
+    ['AWS WAF', 'Complete HTTP requests', 'Known attack patterns, floods of requests, unwanted bots', 'Anything that is not HTTP, and anything that walks around it'],
+    ['Security group', 'Addresses and ports', 'Connections that you did not allow', 'An attack inside an allowed connection'],
+    ['Route 53 Resolver DNS Firewall', 'The names that your servers ask for', 'Questions about forbidden names', 'A connection straight to an IP address'],
+    ['AWS Network Firewall', 'Traffic at the border of your VPC', 'Connections to places that are not on your list', 'What is inside encrypted traffic, unless you let it decrypt'],
+  ]}
+/>
+
+The first three guard the way **in**. The last two are mostly used for the way **out**: a server that has been taken over wants to fetch tools and send data. See the part on egress in [Firewalls](/lessons/firewalls/). The security group does both.
+
+### Where can a web ACL stand?
+
+A <Term id="web-acl">web ACL</Term> does nothing by itself. You attach it to something that opens HTTP: a CloudFront distribution, an Application Load Balancer, an API Gateway REST API, or a few others such as Cognito and AppSync. You cannot attach it to a Network Load Balancer. That one works on layer 4 and never sees a request.
+
+Prefer CloudFront, for two reasons. Bad requests end at the edge of the <Term id="cdn">CDN</Term>, and never use your servers or your bandwidth. And the edge knows the true address of the client, because the client is connected to it.
+
+Two things surprise people in the console. A web ACL for CloudFront always lives in the Region `us-east-1`, also called "Global". And the newer console says "protection pack" instead of web ACL.
+
+### How the list is read
+
+Each rule has a question, an action, and a number for its place. The lowest number is read first.
+
+<Rows
+  label="The actions of a rule in AWS WAF"
+  columns={['Action', 'Ends the reading?', 'What the client gets']}
+  rows={[
+    ['Allow', 'Yes', 'The page'],
+    ['Block', 'Yes', '403, or an answer that you write'],
+    ['Count', 'No', 'The page, if nothing else objects'],
+    ['Challenge', 'Only without a valid token', '202 and a task in JavaScript, which a browser solves unseen'],
+    ['CAPTCHA', 'Only without a valid token', '405 and a puzzle for a human'],
+  ]}
+/>
+
+If no rule ends the reading, the default action decides. For a public website this is nearly always Allow.
+
+**Allow is more dangerous than it looks.** Somebody writes a rule "allow the office network" and puts it first. From then on, nothing below it is ever read for the office, and a hijacked laptop there may do what it likes. Make Allow rules narrow: this address **and** this path.
+
+**Challenge is for pages, not for APIs.** Only a browser that expects HTML can solve the task of a <Term id="waf-challenge">Challenge</Term>. Your mobile app or a partner's program gets a 202 and nothing to work with.
+
+### A good order
+
+1. **Exceptions.** Narrow Allow rules, and addresses that you never want to see.
+2. **Anti-DDoS.** It has to see all the traffic to learn what is normal.
+3. **Rate limits.** Cheap, and they shorten every flood.
+4. **Managed rules** for known attacks.
+5. **Your own rules.** They can read the labels that the rules above have left.
+6. **Bot Control and the fraud rules.** They cost extra for each request that they read. Let them see only what is left, and only the pages that need them.
+
+### Rules that others write for you
+
+<Term id="managed-rules">Managed rules</Term> are groups that AWS writes and updates. These are the ones to know, checked on 2026-12-25:
+
+<Rows
+  label="Important groups of AWS Managed Rules"
+  columns={['Group', 'Against', 'Watch out']}
+  rows={[
+    ['Core rule set', 'Common attacks on websites, such as cross-site scripting', 'Blocks every body larger than 8 KB. That includes your file uploads'],
+    ['SQL database', 'SQL injection', 'Honest text can look like a command, for example in a forum for programmers'],
+    ['Known bad inputs', 'Requests that use well-known holes, such as Log4Shell and React2Shell', 'Not a replacement for the update'],
+    ['Amazon IP reputation list', 'Addresses that were seen in attacks', 'It has three lists. The one with DDoS sources only counts, until you change it'],
+    ['Anonymous IP list', 'VPNs, proxies, Tor, hosting companies', 'Honest people use VPNs. Your own monitoring may run at a hosting company'],
+    ['Anti-DDoS', 'Floods of requests. Learns your normal traffic', 'Tell it which paths belong to an API, because they cannot solve a challenge'],
+    ['Bot Control', 'Scripts and crawlers. The level “targeted” also finds bots that pretend to be people', 'Costs extra, from February 2027 only at the targeted level. That level also needs time to learn'],
+    ['Account takeover and account creation', 'Stolen passwords at the login, false new accounts', 'Costs extra. You have to say where your login page is'],
+  ]}
+/>
+
+### What AWS WAF does not read
+
+It reads only the **beginning** of a request body: 8 KB at a load balancer and 16 KB at CloudFront. You can raise both to 64 KB. The rest goes to your application unread. If an attacker puts 64 KB of nonsense first, no rule sees what follows.
+
+So the 8 KB rule is not petty. Keep it everywhere, except on the few pages that need more. There, your application must check what it gets.
+
+### A rate limit is an estimate
+
+A <Term id="rate-based-rule">rate-based rule</Term> looks back over 1, 2, 5 or 10 minutes. The usual setting is 5. It reacts with a delay, usually less than 30 seconds, and it does not promise an exact number. That is fine against floods. It is wrong for "three login attempts per person". Do that in your application.
+
+It counts by address, unless you choose another key, such as a header, a cookie or the fingerprint of the TLS client. A cookie or a login is fairer when many people share one address.
+
+### Whose address is it?
+
+A web ACL at a load balancer **behind** CloudFront sees connections from CloudFront. If it limits by address, it counts all visitors of one edge together, and one busy hour blocks everybody.
+
+You can tell the rule to read `X-Forwarded-For` instead. Then it takes the **first** address in that header. This is exactly the one that a client can invent, as [the lesson on load balancers](/lessons/load-balancing/) explains. An attacker who sends a new false address with each request gets a new budget each time.
+
+The way out is simple. Count at CloudFront, where the address comes from the connection and not from a header.
+
+### The side door
+
+Your load balancer has an address of its own. If it accepts connections from everybody, an attacker sends requests there and never meets your web ACL. There are two good ways to close it:
+
+- **No public address at all.** The load balancer stands in a private subnet, and CloudFront reaches it as a <Term id="vpc-origin">VPC origin</Term>.
+- **A public address that only CloudFront may use.** The security group accepts the prefix list `com.amazonaws.global.cloudfront.origin-facing`, which AWS keeps up to date. In addition, CloudFront adds a secret header, and the load balancer refuses requests without it.
+
+In the second case you need both parts. The list contains the addresses of CloudFront as a whole, and anybody can create a distribution of their own and point it at your load balancer.
+
+For files in S3, let only CloudFront read the bucket. The setting is called origin access control.
+
+### Shield: Standard and Advanced
+
+<Rows
+  label="Shield Standard and Shield Advanced"
+  columns={['Question', 'Standard', 'Advanced']}
+  rows={[
+    ['Who has it', 'Everybody, without doing anything', 'Subscribers, for each resource that they add'],
+    ['Guards', 'Layers 3 and 4. Most complete for CloudFront, Route 53 and Global Accelerator', 'Also load balancers and Elastic IP addresses, tuned to your traffic'],
+    ['Layer 7', 'No', 'The Anti-DDoS group of AWS WAF is included'],
+    ['Helpers', 'None', 'The Shield Response Team, if you also pay for Business or Enterprise Support'],
+    ['The bill after an attack', 'Yours', 'You can ask for a credit'],
+    ['Price', 'None', '$3,000 a month for a whole organisation, for at least a year, plus a fee per GB'],
+  ]}
+/>
+
+Checked on 2026-12-25. You do not need Advanced to use the Anti-DDoS group. Anybody can add it to a web ACL. A single application is often well served with CloudFront, AWS WAF and that group. Advanced pays off if a standstill costs you more than the fee, if you protect many applications at once, or if you want people to call at three in the morning.
+
+The team can even call **you**. For that, connect a Route 53 health check to the resource. One gap to know: this works only for attacks that Shield Advanced itself detects. If the Anti-DDoS group was the only one to notice, nobody calls. Set your own alarm for it.
+
+<Note title="Two changes at the beginning of 2027, checked on 2026-12-25">
+**Shield Advanced.** Its older automatic defence on layer 7 is being replaced by the Anti-DDoS group. By its plan, AWS moves suitable web ACLs by itself from 25 October 2026. The old one gets no more improvements from 29 January 2027.
+
+**Prices of AWS WAF.** Until 31 January 2027 you pay for each web ACL ($5 a month), each rule ($1 a month) and each million requests ($0.60), and extra for some groups. From 1 February 2027, web ACLs, rules, Anti-DDoS, Challenge and CAPTCHA cost nothing extra. You pay for each protected resource ($0.01 an hour), $0.60 for a million requests, and $5 more for a million that a premium group reads. Premium are the fraud rules and the targeted level of Bot Control, among others.
+</Note>
+
+### What a WAF is good for: time
+
+On 3 December 2025, a hole in React with the highest possible score became public: CVE-2025-55182, called React2Shell. AWS saw the first attacks within hours. A rule against it was soon part of "Known bad inputs".
+
+That is the real strength of a WAF. It gives you days to update, instead of hours. It does not repair anything. Patterns can be avoided, and the hole is still there for everybody who reaches the server another way.
+
+## For software engineers
+
+**Learn the three answers that are not yours.** A 403 that is missing in your log, a 202 without your content, and a 405 on a page that works: they come from something in front of you. For the last two, look for the header `x-amzn-waf-action`.
+
+**Test behind the same rules.** Give staging the same web ACL. Upload a real photo and not a tiny one. Save a text that contains `<script>` and `SELECT`. Then run your normal tests.
+
+**Ask for a small exception, not for "WAF off".** If one rule stops honest requests, take two steps:
+
+1. Set this one rule to Count. The group keeps blocking everything else, and the rule still leaves its <Term id="waf-label">label</Term>.
+2. Below the group, add your own rule: block requests that have this label, **except** on the one path that needs it.
+
+**Decide what happens when the guard is missing.** If a load balancer gets no answer from AWS WAF, it returns 500 and lets nothing through. You can switch on "fail open", and then it lets everything through. A bank and a news site will choose differently. Choose before it happens.
+
+**Keep the web ACL in code.** Terraform or CloudFormation, with a review. A change needs between seconds and minutes to arrive everywhere, so do not panic if two requests get two different answers.
+
+## For security engineers
+
+<Rows
+  label="Web protection on AWS from the security side"
+  columns={['Weakness', 'Evidence', 'Controls']}
+  rows={[
+    ['The load balancer can be reached directly', 'Requests in the application log that are missing in the log of AWS WAF', 'VPC origin; or prefix list and secret header; try it from outside after each change'],
+    ['Rules that only count', 'Allowed requests with an entry in `nonTerminatingMatchingRules`', 'An owner and an end date for every Count'],
+    ['An Allow rule that is too wide', 'Many requests end at this rule, and some of them look like attacks', 'Combine address and path; put it as low as possible'],
+    ['The attack hides behind the first 8 or 16 KB', 'Large bodies on paths that never needed them', 'Block large bodies except on named paths; check input in the application'],
+    ['False addresses in `X-Forwarded-For`', 'Thousands of “clients” with one request each and the same TLS fingerprint', 'Count at CloudFront, by the address of the connection'],
+    ['Stolen passwords, tried slowly from many addresses', 'The share of failed logins grows, but no address stands out', 'Account takeover rules on the login page; multi-factor login'],
+    ['A server that has been taken over calls home', 'Questions for strange names; new destinations', 'DNS Firewall together with Network Firewall. The first alone misses connections to a plain IP address'],
+    ['A new account in the company has no protection', 'Public load balancers without a web ACL', 'AWS Firewall Manager puts the same rules on all accounts. It needs AWS Organizations and AWS Config'],
+  ]}
+/>
+
+**Switch the full log on before you need it.** Without it you have only samples: up to 100 requests for each rule, from the last three hours. The full log goes to CloudWatch Logs, S3 or Firehose. The name of a log group must begin with `aws-waf-logs-`. Remember that such a log contains cookies and personal data, and hide those fields.
+
+**Set an alarm for silence too.** A sudden rise of blocked requests is news. A sudden drop to zero may be worse: perhaps the web ACL is no longer attached.
+
+**Read what was counted, with the developers.** You see the pattern, and they know whether `/import` always looks like that. One hour together saves weeks of tickets.
+
+**Practise only by the rules.** AWS allows a simulated DDoS attack, but only by approved partners and only against resources with Shield Advanced. Do not run one yourself, not even against your own site.
+
+## Try it
+
+You do not need an AWS account for the first three. The output is from 2026-12-25.
+
+### Read a WAF log
+
+These are six invented entries, cut down to the fields that matter here. Real ones have the same names and many more fields. Paste this into a terminal:
+
+```bash
+cat > waf.log <<'EOF'
+{"action":"ALLOW","terminatingRuleId":"Default_Action","ruleGroupList":[],"httpRequest":{"clientIp":"198.51.100.7","uri":"/products"}}
+{"action":"BLOCK","terminatingRuleId":"aws-sqli","ruleGroupList":[{"terminatingRule":{"ruleId":"SQLi_QUERYARGUMENTS"}}],"httpRequest":{"clientIp":"203.0.113.66","uri":"/products"}}
+{"action":"BLOCK","terminatingRuleId":"aws-common","ruleGroupList":[{"terminatingRule":{"ruleId":"SizeRestrictions_BODY"}}],"httpRequest":{"clientIp":"198.51.100.20","uri":"/upload"}}
+{"action":"BLOCK","terminatingRuleId":"aws-common","ruleGroupList":[{"terminatingRule":{"ruleId":"SizeRestrictions_BODY"}}],"httpRequest":{"clientIp":"198.51.100.31","uri":"/upload"}}
+{"action":"BLOCK","terminatingRuleId":"limit-per-address","ruleGroupList":[],"httpRequest":{"clientIp":"203.0.113.80","uri":"/search"}}
+{"action":"ALLOW","terminatingRuleId":"Default_Action","ruleGroupList":[{"nonTerminatingMatchingRules":[{"ruleId":"Log4JRCE_HEADER","action":"COUNT"}]}],"httpRequest":{"clientIp":"203.0.113.66","uri":"/login"}}
+EOF
+```
+
+Which rules block, and where?
+
+<Terminal
+  command={`jq -r 'select(.action == "BLOCK")
+  | [.terminatingRuleId, .ruleGroupList[].terminatingRule.ruleId, .httpRequest.uri]
+  | join("  ")' waf.log | sort | uniq -c | sort -rn`}
+  output={`
+   2 aws-common  SizeRestrictions_BODY  /upload
+   1 limit-per-address  /search
+   1 aws-sqli  SQLi_QUERYARGUMENTS  /products
+`}
+/>
+
+The first line should make you suspicious. Two different customers, the same path, and a rule about size: these are photos and not attacks.
+
+Now the opposite question. Who matched a rule and got through anyway?
+
+<Terminal
+  command={`jq -r 'select(.action == "ALLOW") | .httpRequest as $r
+  | .ruleGroupList[].nonTerminatingMatchingRules[]
+  | [.ruleId, $r.clientIp, $r.uri] | join("  ")' waf.log`}
+  output={`
+Log4JRCE_HEADER  203.0.113.66  /login
+`}
+/>
+
+The same address tried SQL injection before. This rule only counts, so the second attack reached the login page.
+
+### Is a site behind CloudFront?
+
+<Terminal
+  command={`curl -sI https://docs.aws.amazon.com/ | grep -i -E '^(via|x-cache):'`}
+  output={`
+X-Cache: Hit from cloudfront
+Via: 1.1 (…).cloudfront.net (CloudFront)
+`}
+/>
+
+The name in `Via` is shortened here. `Hit` means that the answer came from the cache of the edge.
+
+### How many address ranges does CloudFront use?
+
+<Terminal
+  command={`curl -s https://ip-ranges.amazonaws.com/ip-ranges.json |
+  jq '[.prefixes[] | select(.service == "CLOUDFRONT_ORIGIN_FACING")] | length'`}
+  output={`
+52
+`}
+/>
+
+These are the IPv4 ranges from which CloudFront talks to load balancers. The list changes. That is why you should use the prefix list of AWS and not copy the ranges into a security group.
+
+### Try your own doors
+
+Only for a site that you run. These are examples and were not run. Put in your own name, and the address of your load balancer:
+
+<Terminal
+  command={`curl -s -o /dev/null -w '%{http_code}\\n' -G --data-urlencode 'q=<script>alert(1)</script>' https://www.example.com/
+curl -s -o /dev/null -m 5 -w '%{http_code}\\n' --resolve www.example.com:443:203.0.113.10 https://www.example.com/`}
+  output={`
+403
+000
+`}
+/>
+
+The first request looks like cross-site scripting, and does nothing. The core rule set should block it: 403. The second goes to the load balancer directly and should end in a timeout, which `curl` writes as `000`. If it says 200, your side door is open.
+
+## When it breaks
+
+<Rows
+  label="Faults with AWS WAF and CloudFront"
+  columns={['Symptom', 'Likely cause', 'Confirm with']}
+  rows={[
+    ['Some uploads fail with 403, and the application log is empty', 'The body is larger than 8 KB', 'The entry in the WAF log names `SizeRestrictions_BODY`'],
+    ['Suddenly all visitors get 403', 'A rate limit behind CloudFront counts the addresses of CloudFront', '`clientIp` in the WAF log lies in a range of CloudFront'],
+    ['An API client gets 202 and an empty or strange answer', 'The action Challenge on a path for programs', '`curl -sI` shows `x-amzn-waf-action: challenge`'],
+    ['A script in your page gets 405', 'The action CAPTCHA on a request in the background', 'The same header, with `captcha`'],
+    ['The load balancer answers 500, and the application is fine', 'It gets no answer from AWS WAF, or the wrong one', 'An `error_reason` that begins with `WAF` in the access log of the load balancer'],
+    ['Your own monitoring reports an outage, and users see none', 'It runs at a hosting company, and the Anonymous IP list blocks those', 'The rule `HostingProviderIPList` in the WAF log'],
+    ['An attack is in the application log and not in the WAF log', 'The side door', 'The `--resolve` test from “Try it”'],
+    ['The dashboard shows attacks, and they still arrive', 'The rules only count', '`"action": "ALLOW"` next to a matching rule'],
+  ]}
+/>
+
+## Check yourself
+
+<Check q="Why should Bot Control stand at the end of the list, and the Anti-DDoS group near the top?">
+Bot Control can cost extra for each request that it reads, so rules above it should first remove what they can. The Anti-DDoS group has to see all the traffic, because it compares it with what is normal. Only narrow Allow rules belong above it.
+</Check>
+
+<Check q="A colleague closes the load balancer with the prefix list of CloudFront only. What is still possible?">
+An attacker creates a CloudFront distribution of their own, without a web ACL, and points it at your load balancer. The addresses are on the list. The secret header, or a VPC origin, stops this.
+</Check>
+
+<Check q="A customer cannot upload a photo and gets 403. Your application log shows nothing. What do you ask for, and what is the smallest fix?">
+Ask for the time and the public address of the customer, and look up the entry in the WAF log. If it names the rule for large bodies, set only that rule to Count, and add your own rule that blocks its label everywhere except on the upload path.
+</Check>
+
+<Check q="Your rate limit reads X-Forwarded-For. An attacker sends 100,000 requests from one machine and is never blocked. How?">
+The rule uses the first address in the header, and the client can write that one. With a new invented address each time, every request counts for somebody else. Count at CloudFront, by the address of the connection.
+</Check>
+
+<Check q="A new hole in your framework becomes public tonight. The managed rules already block it. Can the update wait until next month?">
+No. The rule knows the usual forms of the attack and not all of them, and it helps only on the way through the web ACL. It gives you the time to update calmly, but in days.
+</Check>

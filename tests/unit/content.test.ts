@@ -25,14 +25,14 @@ const lessons = readdirSync(folder)
   .map((f) => ({ slug: f.replace('.mdx', ''), text: readFileSync(new URL(f, folder), 'utf8') }));
 
 describe('the course', () => {
-  it('has 23 lessons with different addresses', () => {
-    expect(LESSONS).toHaveLength(23);
-    expect(new Set(LESSONS.map((l) => l.slug)).size).toBe(23);
+  it('has 24 lessons with different addresses', () => {
+    expect(LESSONS).toHaveLength(24);
+    expect(new Set(LESSONS.map((l) => l.slug)).size).toBe(24);
   });
 
-  it('has the two reading paths from the brief', () => {
-    expect(PATHS.software.lessons).toEqual([1, 2, 4, 6, 8, 9, 11, 13, 14, 22, 23]);
-    expect(PATHS.security.lessons).toEqual([1, 2, 3, 6, 8, 10, 11, 12, 15, 16, 17, 18, 19, 20, 23]);
+  it('has the two reading paths from the brief, and AWS for security engineers', () => {
+    expect(PATHS.software.lessons).toEqual([1, 2, 4, 6, 8, 9, 11, 13, 14, 23, 24]);
+    expect(PATHS.security.lessons).toEqual([1, 2, 3, 6, 8, 10, 11, 12, 15, 16, 17, 18, 19, 20, 21, 24]);
   });
 
   it('gives every glossary term a real lesson', () => {
@@ -96,7 +96,7 @@ describe('the casebook', () => {
     if (section !== undefined) expect(sections(lesson?.text ?? '').map((s) => s.id)).toContain(anchor(section));
   });
 
-  it('is linked from lesson 23 with the right number of cases', () => {
+  it('is linked from the last lesson with the right number of cases', () => {
     const text = lessons.find((l) => l.slug === 'practice')?.text ?? '';
     expect(text).toContain(`has ${CASE_COUNT} cases`);
     for (const [, id = ''] of text.matchAll(/\/cases\/#([a-z0-9-]+)/g)) expect(cases.map((c) => c.id)).toContain(id);

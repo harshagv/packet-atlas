@@ -1,6 +1,6 @@
 # Lab: pods, Services and NetworkPolicy
 
-Goes with [lesson 22, Kubernetes networking](../../src/content/lessons/kubernetes.mdx).
+Goes with [lesson 23, Kubernetes networking](../../src/content/lessons/kubernetes.mdx).
 
 You get a cluster of three nodes on your own machine, with a small web server on two of them. The checks follow a request from pod to pod and through a Service. Then they break the Service and the network policies, and repair them.
 

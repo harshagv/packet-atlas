@@ -25,6 +25,7 @@ import { A23 } from './A23-namespaces';
 import { A24 } from './A24-pods';
 import { A25 } from './A25-services';
 import { A26 } from './A26-waterfall';
+import { A27 } from './A27-aws-waf';
 
 /** Every finished scene. Add yours here and the tests will pick it up. */
-export const SCENES: Record<string, Scene> = { A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23, A24, A25, A26 };
+export const SCENES: Record<string, Scene> = { A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23, A24, A25, A26, A27 };

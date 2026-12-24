@@ -1,6 +1,6 @@
 # Lab: a container network by hand
 
-Goes with [lesson 21, Linux networking and overlays](../../src/content/lessons/linux-networking.mdx).
+Goes with [lesson 22, Linux networking and overlays](../../src/content/lessons/linux-networking.mdx).
 
 You join two network namespaces with a virtual cable, replace the cable with a bridge, and give the bridge a way to the outside. This is close to what a container runtime does. Then you switch off forwarding and NAT to see what each one was for.
 
