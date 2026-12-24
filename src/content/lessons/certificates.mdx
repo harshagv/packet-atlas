@@ -2,7 +2,7 @@
 description: 'Encryption, hashes, key exchange and signatures, then certificates: chain of trust, SAN, revocation and ACME. With a lab in which you run your own CA.'
 minutes: 23
 checked: 2026-12-23
-keywords: [cryptography, certificate, x.509, public key, private key, symmetric, asymmetric, hash, sha-256, signature, key exchange, diffie-hellman, ca, root, intermediate, chain of trust, trust store, san, self-signed, private ca, acme, let's encrypt, revocation, ocsp, crl, openssl]
+keywords: [cryptography, certificate, x.509, public key, private key, symmetric, asymmetric, hash, sha-256, signature, key exchange, diffie-hellman, ca, root, intermediate, chain of trust, trust store, san, self-signed, private ca, acme, let's encrypt, revocation, ocsp, crl, openssl, dv, ov, ev, domain validation]
 reading:
   - title: 'RFC 5280: X.509 certificates and revocation lists'
     url: https://www.rfc-editor.org/rfc/rfc5280
@@ -24,7 +24,7 @@ reading:
     note: The rules that all public certificate authorities follow.
   - title: 'Cloudflare: how does public key encryption work?'
     url: https://www.cloudflare.com/learning/ssl/how-does-public-key-encryption-work/
-    note: A short introduction for beginners.
+    note: A short introduction for beginners. It says that the server's key pair helps to make the session keys. In TLS 1.3 it only signs.
   - title: 'DevOpsCube: create certificates with OpenSSL'
     url: https://devopscube.com/create-self-signed-certificates-openssl/
     note: Another walk through the commands. What it calls self-signed is mostly a private CA.
@@ -93,11 +93,13 @@ A <Term id="certificate">certificate</Term> is a signed statement: "this public 
 
 There is no secret in it. The server shows it to everyone. The secret is the private key.
 
-A wildcard such as `*.example.com` covers one level: `shop.example.com`, but not `example.com` and not `a.b.example.com`.
+A wildcard such as `*.example.com` covers one level: `shop.example.com`, but not `example.com` and not `a.b.example.com`. One certificate can also list many names, even from different domains.
 
 ### The chain of trust
 
 More than a hundred <Term id="root-certificate">root certificates</Term> are built into your operating system or browser. This list is the <Term id="trust-store">trust store</Term>. The key of a root is so valuable that it stays offline. It signs <Term id="intermediate">intermediate</Term> certificates, and those sign the ones for servers. If an intermediate is lost, it can be replaced without touching every device in the world.
+
+The client checks all this by itself, with the roots that it already has. It does not have to ask the CA.
 
 Your server must send its own certificate **and** the intermediate. It should not send the root. Many tools call the right file `fullchain`.
 
@@ -113,7 +115,7 @@ Your server must send its own certificate **and** the intermediate. It should no
 
 These two are often mixed up. A certificate from your private CA is not self-signed. Only the root of that CA is.
 
-**Free or paid?** The encryption is the same, and browsers show both in the same way. A free certificate from an automatic CA proves that you control the name, and for most sites nothing more is needed. A paid one can add a check of the company, a support contract or a guarantee. Extended validation once gave a green bar. Browsers no longer show it.
+**Free or paid?** The encryption is the same, and browsers show both in the same way. A free certificate from an automatic CA proves that you control the name. This is domain validation (DV), and most sites need nothing more. A paid one can add a support contract, a guarantee, or a check of the company: organisation validation (OV), or the stricter extended validation (EV). EV once gave a green bar. Browsers no longer show it.
 
 ### Getting one automatically: ACME
 
