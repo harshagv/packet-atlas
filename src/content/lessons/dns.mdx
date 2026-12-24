@@ -2,7 +2,7 @@
 description: How a name becomes an IP address, step by step. Resolvers, referrals, TTL and negative caching, record types, DNSSEC, DoT and DoH, and how to debug with dig.
 minutes: 18
 checked: 2026-12-23
-keywords: [domain, nameserver, dig, ttl, nxdomain, cname, route 53, ndots, dnssec, doh, dot, resolver, propagation]
+keywords: [domain, nameserver, dig, ttl, nxdomain, cname, route 53, ndots, dnssec, doh, dot, resolver, propagation, dns filtering, protective dns, blocklist, censorship, extended dns error]
 reading:
   - title: 'RFC 1034: Domain Names, Concepts and Facilities'
     url: https://www.rfc-editor.org/rfc/rfc1034
@@ -19,6 +19,12 @@ reading:
   - title: 'RFC 4033: DNS Security Introduction and Requirements'
     url: https://www.rfc-editor.org/rfc/rfc4033
     note: What DNSSEC promises, and what it does not.
+  - title: 'RFC 8914: Extended DNS Errors'
+    url: https://www.rfc-editor.org/rfc/rfc8914
+    note: How a resolver says why it gave no answer, for example blocked, censored or filtered.
+  - title: 'CISA: Protective DNS'
+    url: https://www.cisa.gov/resources-tools/services/protective-domain-name-system-resolver
+    note: DNS filtering as a public service, here for US agencies.
   - title: What is Amazon Route 53?
     url: https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/welcome-dns-service.html
     note: One vendor's DNS service, including alias records and routing policies.
@@ -30,7 +36,7 @@ reading:
     note: Cloudflare Learning Center.
   - title: DNS over TLS vs. DNS over HTTPS
     url: https://www.cloudflare.com/learning/dns/dns-over-tls/
-    note: Cloudflare Learning Center.
+    note: Cloudflare Learning Center. It says that DoT runs on top of UDP. It runs over TCP.
 ---
 
 ## In one minute
@@ -140,6 +146,7 @@ Plain DNS has no signature and no encryption. Whoever answers first with the rig
   columns={['Attack', 'Evidence', 'Controls']}
   rows={[
     ['Cache poisoning: a forged reply reaches the resolver before the real one', 'Bursts of replies with wrong IDs; a cached answer that differs from the authoritative one', 'Random source ports and query IDs, DNSSEC validation, and a resolver that serves only your own users'],
+    ['The DNS setting of a device or home router is changed, or the resolver itself is taken over', 'A DNS server that nobody chose; many names that lead to the same strange address', 'Set the resolver through device management; update routers and change their first password; let only your own resolver out on port 53'],
     ['Domain takeover through the registrar account', 'NS records that change without a ticket', 'Strong MFA at the registrar, registry lock, alerts on NS changes'],
     ['Subdomain takeover: a CNAME points to a cloud resource you deleted, and someone else claims it', 'CNAME targets that return NXDOMAIN or a "no such site" page', 'Delete the DNS record before the resource; scan your zones for dangling names'],
     ['Data leaving over DNS: secrets hidden in the names being looked up', 'Long random labels, thousands of unique names under one domain, many TXT queries', 'Allow DNS only through your own resolver, log queries, alert on odd volumes'],
@@ -153,7 +160,7 @@ Plain DNS has no signature and no encryption. Whoever answers first with the rig
 
 A resolver accepts a reply only if it matches the question it sent. The attacker cannot see the question and has to guess. The query ID gives 65,536 possibilities, which is too few. If the resolver also picks a random source port, the attacker has to guess both at once, and that takes billions of tries on average. Random ports make forgery unlikely. They do not make it impossible.
 
-<Term id="dnssec">DNSSEC</Term> solves it properly. The zone owner signs the records, and each parent zone vouches for the key of its child, up to the root. A resolver that validates will reject a forged answer, no matter how well it was guessed. DNSSEC proves that an answer is real. It does not hide the question or the answer.
+<Term id="dnssec">DNSSEC</Term> solves it properly. The zone owner signs the records, and each parent zone vouches for the key of its child, up to the root. A resolver that validates will reject a forged answer, no matter how well it was guessed. DNSSEC proves that an answer is real. It does not hide the question or the answer. It also needs both sides: the zone must be signed, and the resolver must check. Many well-known domains are still not signed.
 
 ### Who can see the question
 
@@ -162,11 +169,22 @@ The second view of the animation above shows the same question three times: open
 | | Plain DNS | DNS over TLS (DoT) | DNS over HTTPS (DoH) |
 | --- | --- | --- | --- |
 | Port | 53 | 853 | 443 |
+| Runs over | UDP or TCP | TCP | TCP, or QUIC with HTTP/3 |
 | Someone on the path sees the name | Yes | No | No |
 | Someone on the path can tell it is DNS | Yes | Yes, by the port | Not easily |
 | Easy for a company to manage | Yes | Yes | Harder, so set it by policy |
 
 Both encrypt only the stretch between you and the resolver, and the resolver still sees everything. Choosing DoT or DoH means choosing whom you trust with your lookups. In a company network, decide which resolver devices must use, set it through device management, and watch for others.
+
+### A resolver that says no
+
+A resolver can also refuse on purpose. This is <Term id="dns-filtering">DNS filtering</Term>, or protective DNS. The resolver compares each name with a list of bad ones, such as phishing sites and servers that give orders to malware. For a name on the list it returns no address, or that of a warning page. The connection never begins.
+
+It is cheap, and it covers every device and program that uses the resolver. The log is worth as much as the block: a machine that asks for the same bad name every few minutes needs a closer look.
+
+It has gaps. A list does not know a domain that is an hour old. Malware can use an address without any name. And a program can bring its own resolver over DoH. So see it as one layer, and let devices reach only your resolver.
+
+Some countries and providers use the same method to censor. A name then seems not to exist, although it does. A resolver can say why it refused, with an Extended DNS Error. A current `dig` shows it as a line such as `EDE: 17 (Filtered)`.
 
 ## Try it
 

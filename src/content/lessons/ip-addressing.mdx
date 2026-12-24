@@ -2,11 +2,14 @@
 description: What an IP address says and how to work out any CIDR block. Private and special ranges, cloud subnets, overlaps, IPv6, NDP, SLAAC, ICMP and DHCP, with a calculator.
 minutes: 20
 checked: 2026-12-23
-keywords: [cidr, subnet, subnet mask, netmask, ipv4, ipv6, private address, rfc 1918, dhcp, dora, icmp, ndp, slaac, dual stack, broadcast, calculator, overlap, cgnat]
+keywords: [cidr, subnet, subnet mask, netmask, ipv4, ipv6, private address, rfc 1918, dhcp, dora, icmp, ndp, slaac, dual stack, ip header, protocol number, hop limit, broadcast, calculator, overlap, cgnat]
 reading:
   - title: 'RFC 4632: Classless Inter-domain Routing (CIDR)'
     url: https://www.rfc-editor.org/rfc/rfc4632
     note: Why prefixes replaced the old classes A, B and C.
+  - title: 'RFC 791: Internet Protocol'
+    url: https://www.rfc-editor.org/rfc/rfc791
+    note: IPv4 itself. Section 3.1 has all fields of the header.
   - title: 'RFC 1918: Address Allocation for Private Internets'
     url: https://www.rfc-editor.org/rfc/rfc1918
     note: The three private ranges.
@@ -51,6 +54,24 @@ Follow one address through a `/26`. At the end you can move the line yourself.
 ### What IP does
 
 IP carries a packet from one address to another, across as many networks as it takes. It promises nothing else. Packets can be lost, arrive twice or arrive in the wrong order. That is not a flaw. It keeps the routers in the middle simple, and leaves reliability to TCP or QUIC at the ends.
+
+### What is in the header
+
+Every packet begins with a small form that the routers read. In IPv4 it normally takes 20 bytes. These are the fields that you will meet:
+
+<Rows
+  label="Fields of the IPv4 header"
+  columns={['Field', 'What it says', 'Where you meet it']}
+  rows={[
+    ['Source and destination', 'From which address, to which address', 'Everywhere'],
+    ['Protocol', 'What is inside: 1 for ICMP, 6 for TCP, 17 for UDP', 'Firewall rules'],
+    ['TTL, time to live', 'How many routers the packet may still pass', '`traceroute`, routing loops'],
+    ['Total length', 'The size with the header, at most 65,535 bytes', 'Packets that are too large for a link'],
+    ['Don’t fragment', 'Routers must not split this packet', 'VPN tunnels, in lesson 18'],
+  ]}
+/>
+
+There are no ports here. They belong to TCP and UDP, one layer up. IPv6 has the same ideas under other names: the <Term id="ttl-ip">TTL</Term> is called hop limit, and the protocol is called next header.
 
 ### Work out a block in three steps
 
