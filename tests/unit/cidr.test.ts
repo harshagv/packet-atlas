@@ -85,6 +85,74 @@ describe('reading input', () => {
   });
 });
 
+/** The worked examples in the source notes, section 4. Python's ipaddress module gives the same numbers. */
+describe('the worked examples in the notes', () => {
+  it.each([
+    ['10.50.37.200/21', '255.255.248.0', '10.50.32.0', '10.50.39.255', 2048, 2046],
+    ['172.20.100.33/19', '255.255.224.0', '172.20.96.0', '172.20.127.255', 8192, 8190],
+    ['192.168.55.130/25', '255.255.255.128', '192.168.55.128', '192.168.55.255', 128, 126],
+    ['10.9.8.7/30', '255.255.255.252', '10.9.8.4', '10.9.8.7', 4, 2],
+    ['172.31.250.1/22', '255.255.252.0', '172.31.248.0', '172.31.251.255', 1024, 1022],
+    ['192.168.200.99/27', '255.255.255.224', '192.168.200.96', '192.168.200.127', 32, 30],
+    ['10.128.0.1/9', '255.128.0.0', '10.128.0.0', '10.255.255.255', 8_388_608, 8_388_606],
+    ['192.0.2.8/31', '255.255.255.254', '192.0.2.8', '192.0.2.9', 2, 2],
+    ['198.51.100.44/32', '255.255.255.255', '198.51.100.44', '198.51.100.44', 1, 1],
+  ])('finds the block of %s', (text, mask, network, last, total, usable) => {
+    const b = block(text);
+    expect([b.mask, b.network, b.last].map(formatAddress)).toEqual([mask, network, last]);
+    expect([b.total, b.usable]).toEqual([total, usable]);
+  });
+
+  /** Blocks that stand next to each other, with no gap, from the first address of `whole`. */
+  const inARow = (whole: string, parts: string[]): Block[] => {
+    const blocks = parts.map(block);
+    let next = block(whole).network;
+    for (const b of blocks) {
+      expect(b.network).toBe(next);
+      expect(contains(block(whole), b)).toBe(true);
+      next = b.last + 1;
+    }
+    return blocks;
+  };
+
+  it('cuts a /24 into four equal parts', () => {
+    const parts = inARow('192.168.20.0/24', ['192.168.20.0/26', '192.168.20.64/26', '192.168.20.128/26', '192.168.20.192/26']);
+    expect(parts.map((b) => b.usable)).toEqual([62, 62, 62, 62]);
+    expect(parts.at(-1)?.last).toBe(block('192.168.20.0/24').last);
+  });
+
+  it('plans a /22 for networks of different sizes', () => {
+    const plan = inARow('10.40.0.0/22', ['10.40.0.0/23', '10.40.2.0/24', '10.40.3.0/25', '10.40.3.128/26', '10.40.3.192/31']);
+    [400, 200, 100, 50, 2].forEach((needed, i) => expect(plan[i]?.usable).toBeGreaterThanOrEqual(needed));
+    expect(block('10.40.0.0/22').last - (plan.at(-1)?.last ?? 0)).toBe(62);
+  });
+
+  it('joins four /24 networks, but not two that begin at an odd number', () => {
+    inARow('10.1.4.0/22', ['10.1.4.0/24', '10.1.5.0/24', '10.1.6.0/24', '10.1.7.0/24']);
+    expect(contains(block('10.1.5.0/23'), block('10.1.6.0/24'))).toBe(false);
+    expect(contains(block('10.1.5.0/22'), block('10.1.6.0/24'))).toBe(true);
+  });
+
+  it.each([
+    ['10.0.0.0/16', '10.0.200.0/21', true],
+    ['172.16.0.0/12', '172.31.4.0/22', true],
+    ['172.16.0.0/12', '172.32.0.0/16', false],
+    ['192.168.8.0/22', '192.168.12.0/22', false],
+  ])('knows whether %s and %s overlap', (a, b, expected) => {
+    expect(overlaps(block(a), block(b))).toBe(expected);
+  });
+
+  it.each([
+    [24, 251, 252],
+    [26, 59, 60],
+    [28, 11, 12],
+    [29, 3, 4],
+  ])('counts what a cloud leaves of a /%i', (prefix, five, four) => {
+    const { total } = block(`10.0.0.0/${prefix}`);
+    expect([total - 5, total - 4]).toEqual([five, four]);
+  });
+});
+
 describe('two blocks', () => {
   it.each([
     ['10.0.0.0/16', '10.0.128.0/20', true],

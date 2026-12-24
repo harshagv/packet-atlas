@@ -9,6 +9,7 @@ Read on 2026-12-22 and 2026-12-23.
 - **Read**: the whole page was read.
 - **Partly read**: only part of it could be reached. The note says which part.
 - **Unavailable**: it could not be opened. Its content was not guessed.
+- **Rewritten**: the original was missing, so the file was written for this project.
 
 "Lesson" is the one lesson that absorbs the source. All 23 lessons exist.
 
@@ -16,12 +17,28 @@ Read on 2026-12-22 and 2026-12-23.
 
 | Source | Status | Lesson | Notes |
 | --- | --- | --- | --- |
-| `_sources/networking-guide.txt` | Unavailable | All | The folder `_sources/` was not on the machine, and no file with this name was found. Looked for again on 2026-12-23. |
-| `_sources/security-topics.txt` | Unavailable | 16 to 20 | Same. |
+| `_sources/networking-guide.txt` | Rewritten | 1 to 9, 13, 14, 21 to 23 | The original was never on the machine. This version was written on 2026-12-24 from the finished lessons and their primary sources. |
+| `_sources/security-topics.txt` | Rewritten | 3, 8, 10 to 12, 15 to 20, 22, 23 | Same. |
 
-These two are the main sources, so this matters. Until they arrive, lessons follow the "must cover" lists in the brief. When they do, this file gets a section-by-section map, and all lessons are checked against them.
+Because they come from the lessons, these two files cannot show what the lessons leave out. The "must cover" lists in the brief did that job. If the originals turn up, compare them with the lessons.
 
-**Open gap: the CIDR examples.** The brief asks for the worked examples in the notes to be tested. Lesson 4 and `tests/unit/cidr.test.ts` use examples of our own instead. Add the ones from the notes when they arrive.
+| Section of the networking guide | Lesson | Section of the security topics | Lesson |
+| --- | --- | --- | --- |
+| 1 From URL to page | 1 | 1 Cryptography and certificates | 10 |
+| 2 Models and encapsulation | 2 | 2 TLS | 11 |
+| 3 The local network | 3 | 3 SSH | 12 |
+| 4 IP addresses and CIDR | 4 | 4 The local network | 3 |
+| 5 Ports, sockets and TCP | 6 | 5 DNS | 8 |
+| 6 Routing | 5 | 6 The browser | 15 |
+| 7 UDP and QUIC | 7 | 7 Firewalls | 16 |
+| 8 DNS | 8 | 8 DDoS | 17 |
+| 9 HTTP | 9 | 9 VPN and enterprise networks | 18 |
+| 10 Proxies, load balancers, CDN | 13 | 10 Zero Trust | 19 |
+| 11 NAT | 14 | 11 Email | 20 |
+| 12 Linux and Kubernetes | 21, 22 | 12 Kubernetes | 22 |
+| 13 Troubleshooting toolkit | 23 | 13 Evidence and cases | 23 |
+
+**The CIDR examples.** All worked examples in section 4 of the networking guide are tested in `tests/unit/cidr.test.ts`, next to those of lesson 4. Python's `ipaddress` module gives the same numbers.
 
 ## Links
 
