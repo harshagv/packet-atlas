@@ -182,7 +182,7 @@ That is the real strength of a WAF. It gives you days to update, instead of hour
 
 ### The way out
 
-All of this guards the way in. Now think of the day on which somebody gets in all the same, for example through a hole that no rule knows yet. The hijacked server wants to fetch tools, receive orders and send data. None of the services above looks in that direction.
+All of this guards the way in. Now think of the day on which somebody gets in all the same, for example through a hole that no rule knows yet. The hijacked server wants to fetch tools, receive orders and send data. CloudFront, Shield and AWS WAF do not look in that direction.
 
 Two others do. <Term id="dns-filtering">DNS Firewall</Term> checks which names your servers look up, and Network Firewall checks where they connect. The next lesson, [Network defence on AWS](/lessons/aws-network-defence/), shows how they work together, and which holes each of them leaves open.
 

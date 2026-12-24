@@ -98,7 +98,7 @@ These two tables are the whole trick. A packet between two VPCs takes the same w
 
 **The answer has to come back the same way.** The firewall is <Term id="stateful-firewall">stateful</Term>. If it sees only half of a conversation, it cannot judge it. That is <Term id="asymmetric-routing">asymmetric routing</Term>, and it begins easily when a network has two Availability Zones. The setting against it is called appliance mode.
 
-**Some traffic never arrives, whatever you write into the route tables.** Two servers in one subnet talk directly. So do two VPCs with peering. For these, only security groups help.
+**Some traffic never arrives, whatever you write into the route tables.** Two servers in one subnet talk directly. So do two VPCs with peering. For these, the security groups have to do the work.
 
 ### Where to put it
 
@@ -131,7 +131,7 @@ reject tcp $DEV any -> $PROD 3306 (msg:"Not for DEV"; flow:to_server; sid:5;)
     ['`reject`', 'What happens?', '`pass` allows. `alert` only writes a log entry. `drop` throws away in silence. `reject` also tells the client'],
     ['`tcp`', 'Which protocol?', 'Or `tls`, `http`, `dns`, `ssh`. The engine recognises these by their content and not by the port'],
     ['`$DEV any -> $PROD 3306`', 'From where to where?', 'An address and a port on each side. A name with `$` stands for a list of ranges'],
-    ['`msg` and `sid`', 'What will the log say?', 'A sentence for people, and a number that no other rule has'],
+    ['`msg` and `sid`', 'What will the log say?', 'A sentence for people, and a number that no other rule in the group has'],
     ['`flow:to_server`', 'Which packets?', 'Those from the client to the server. The keyword does more than it seems to, as you will see'],
   ]}
 />
@@ -219,7 +219,7 @@ This needs two things. The pods must keep their own address on the way to the fi
     ['Which names did a server look up?', 'Query log of the resolver', 'Also shows blocked questions'],
     ['Which rule decided?', 'Alert log of Network Firewall', '`pass` writes nothing, unless you add the word `alert` to the rule'],
     ['How long, how much, and was the address known?', 'Flow log of Network Firewall', 'Is written only when the connection ends'],
-    ['What went around the firewall?', 'VPC Flow Logs', 'Addresses and amounts, but no names, and no questions to the resolver of AWS'],
+    ['What went around the firewall?', 'VPC Flow Logs', 'Addresses and amounts, but no domain names, and no questions to the resolver of AWS'],
     ['Why does a decrypted connection fail?', 'TLS log of Network Firewall', 'Exists only with TLS inspection'],
     ['Which rules never match?', 'Rule hit counts', 'A `pass` rule counts only with the word `alert`'],
   ]}
@@ -281,7 +281,7 @@ In the alert log, read `verdict` and not `alert.action`. The second only says wh
 
 **Fingerprints help you to search.** JA3 and JA4 describe how a program begins TLS. Two servers with the same rare fingerprint may run the same program. It is a hint and no proof, because others can imitate it.
 
-**Close the other ways to DNS.** Refuse DNS to all resolvers outside, on every port. DNS over HTTPS looks like any website, so here only a list of allowed names helps.
+**Close the other ways to DNS.** Refuse DNS to all resolvers outside, on every port. DNS over HTTPS looks like any website. A list of allowed names stops it too.
 
 **Decide what happens if the guard is ill.** If DNS Firewall gives no answer, the resolver refuses the question with SERVFAIL. This is the default. You can change it to "fail open". Decide it before that day comes.
 
@@ -428,14 +428,14 @@ These are only the most interesting ones. In all, it creates 259 things. Each ro
 
 ### The AWS workshop, step by step
 
-"Hands-on Network Defense with AWS Network Firewall and Route 53 DNS Firewall" is a [free guide by AWS](https://catalog.workshops.aws/network-security/en-US) for about two hours. You should already know VPCs and transit gateways. In its story, testers were paid to attack a company. They got from a development server into production, and customer data left. The routes already lead through a firewall, but it has no rules. You write them.
+"Hands-on Network Defense with AWS Network Firewall and Route 53 DNS Firewall" is a [free guide by AWS](https://catalog.workshops.aws/network-security/en-US) for about two hours. You should already know VPCs and transit gateways. In its story, a company let testers attack it. They got from a development server into production, and customer data left. The routes already lead through a firewall, but it has no rules. You write them.
 
 This summary was written on 2026-12-25, after reading the guide, the template and the rules. The workshop itself was not run for it.
 
 1. **Choose where.** The best place is an event by AWS, such as an "Activation Day". There you get an account for the day, and AWS pays. On your own, use an account that is empty and separate.
 2. **Get the template.** Clone the [repository](https://github.com/aws-samples/sample-aws-network-security-workshop) and read it, as above.
 3. **Create the stack.** Open CloudFormation in the Region `us-east-1`, and only there. Choose "Create stack", upload `cfn-template/template.yaml`, and confirm that it may create roles. This takes 25 to 35 minutes.
-4. **Open the tester pages.** The tab "Outputs" has four addresses. Each page tries out connections from servers in the lab. Green means "as it should be", and that can also be "was blocked". Load one page at a time.
+4. **Open the tester pages.** The tab "Outputs" has their four addresses. Each page tries out connections from servers in the lab. Green means "as it should be", and that can also be "was blocked". Load one page at a time.
 5. **Do the labs in order.** After each change, wait a few minutes before you test again.
 6. **Delete the stack on the same day.** What you created by hand in the labs is not part of it. Take away your own rule groups, the second policy and the certificate authority too, and look at the bill a day later.
 
