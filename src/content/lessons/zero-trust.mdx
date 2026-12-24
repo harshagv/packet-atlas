@@ -2,7 +2,7 @@
 description: Why being inside the network proves nothing, how access is decided for each request, and how a company gets there in small steps.
 minutes: 16
 checked: 2026-12-23
-keywords: [zero trust, ztna, beyondcorp, sdp, software-defined perimeter, single packet authorization, spa, identity-aware proxy, access proxy, device posture, device trust, mfa, passkey, phishing-resistant, least privilege, microsegmentation, browser isolation, lateral movement, nist 800-207, policy decision point, sse, sase]
+keywords: [zero trust, ztna, beyondcorp, sdp, software-defined perimeter, single packet authorization, spa, identity-aware proxy, access proxy, device posture, device trust, mfa, passkey, phishing-resistant, least privilege, microsegmentation, browser isolation, lateral movement, nist 800-207, policy decision point, sse, sase, remote browser isolation, rbi]
 reading:
   - title: 'NIST SP 800-207: Zero Trust Architecture'
     url: https://csrc.nist.gov/pubs/sp/800/207/final
@@ -19,6 +19,9 @@ reading:
   - title: 'Cloud Security Alliance: Software-Defined Perimeter Specification v2'
     url: https://cloudsecurityalliance.org/artifacts/software-defined-perimeter-zero-trust-specification-v2
     note: Controller, hosts and single packet authorization.
+  - title: 'CISA: securing web browsers and defending against malvertising'
+    url: https://www.cisa.gov/sites/default/files/publications/Capacity_Enhancement_Guide-Securing_Web_Browsers_and_Defending_Against_Malvertising_for_Federal_Agencies.pdf
+    note: Where browser isolation and DNS filtering fit among simpler steps. PDF, three pages.
   - title: 'Cloudflare: how to implement Zero Trust'
     url: https://www.cloudflare.com/learning/access-management/how-to-implement-zero-trust/
     note: Cloudflare Learning Center.
@@ -117,9 +120,21 @@ Products of this kind are often sold as ZTNA, "Zero Trust network access".
 
 ### Browser isolation
 
-Many attacks arrive through the browser. <Term id="browser-isolation">Browser isolation</Term> runs the page somewhere else, usually in the provider's cloud. The laptop receives only a picture of it, or a cleaned version. If the page attacks the browser, it hits a disposable machine that is thrown away afterwards.
+Many attacks arrive through the browser. <Term id="browser-isolation">Browser isolation</Term> runs the page somewhere else, usually in the provider's cloud. If the page attacks the browser, it hits a disposable machine that is thrown away afterwards. The laptop gets only the result, in one of three forms:
 
-This fits two cases well: unknown links, for example from email, and people on foreign devices. In the second case you can also forbid copying and downloading. It costs money and some speed, and some pages look wrong. So use it for part of the traffic, not for all of it.
+<Rows
+  label="Three forms of browser isolation"
+  columns={['What is sent', 'Advantage', 'Disadvantage']}
+  rows={[
+    ['Pictures, like a video', 'No code of the page reaches the laptop', 'Much data, and typing can feel slow'],
+    ['Drawing commands: “this text here, a line there”', 'No code of the page either, and less data', 'Only some products can do it'],
+    ['The page itself, cleaned and rebuilt', 'Feels most like the original', 'Code still runs on the laptop, so the cleaning must not miss anything'],
+  ]}
+/>
+
+Some products isolate the browser on the laptop itself, in a small virtual machine or sandbox. This saves the detour. But then the dangerous page is on your device after all, with one wall around it.
+
+Isolation fits two cases well: unknown links, for example from email, and people on foreign devices. In the second case you can also forbid copying and downloading. It costs money and some speed, and some pages look wrong. So use it for part of the traffic, not for all of it.
 
 ### Getting there
 

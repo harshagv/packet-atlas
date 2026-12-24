@@ -2,7 +2,7 @@
 description: What a tunnel wraps and hides, how IPsec, TLS and WireGuard compare, how networks are joined, and why large packets vanish in a VPN.
 minutes: 20
 checked: 2026-12-23
-keywords: [vpn, ipsec, ike, ikev2, esp, ssl vpn, tls vpn, dtls, wireguard, split tunnel, full tunnel, site-to-site, remote access, vpc peering, transit gateway, hub and spoke, privatelink, private endpoint, mtu, mss clamping, path mtu discovery, pmtud, black hole, mpls, l3vpn, sd-wan, sase, network modernisation, leased line, direct connect]
+keywords: [vpn, ipsec, ike, ikev2, esp, ssl vpn, tls vpn, dtls, wireguard, split tunnel, full tunnel, site-to-site, remote access, vpc peering, transit gateway, hub and spoke, privatelink, private endpoint, mtu, mss clamping, path mtu discovery, pmtud, black hole, mpls, l3vpn, sd-wan, sase, network modernisation, leased line, direct connect, ssl portal]
 reading:
   - title: 'RFC 4301: Security Architecture for the Internet Protocol'
     url: https://www.rfc-editor.org/rfc/rfc4301
@@ -13,6 +13,9 @@ reading:
   - title: 'RFC 4303: IP Encapsulating Security Payload'
     url: https://www.rfc-editor.org/rfc/rfc4303
     note: The wrapper itself, field by field.
+  - title: 'NIST SP 800-113: Guide to SSL VPNs'
+    url: https://csrc.nist.gov/pubs/sp/800/113/final
+    note: Explains portal and tunnel. It is from 2008, so do not use its advice on algorithms.
   - title: 'WireGuard: protocol'
     url: https://www.wireguard.com/protocol/
     note: The whole design on one page.
@@ -30,7 +33,7 @@ reading:
     note: Why several governments advise moving away from classic remote-access VPNs.
   - title: 'Cloudflare: IPsec vs. SSL VPN'
     url: https://www.cloudflare.com/learning/network-layer/ipsec-vs-ssl-vpn/
-    note: Cloudflare Learning Center.
+    note: Cloudflare Learning Center. It promises strong anonymity. Whoever runs the VPN still sees where your traffic goes.
   - title: 'Cloudflare: how to migrate from MPLS'
     url: https://www.cloudflare.com/learning/network-layer/how-to-migrate-from-mpls/
     note: Cloudflare Learning Center.
@@ -83,6 +86,10 @@ A firewall for IPsec must therefore allow **three** things: UDP 500, UDP 4500 an
 />
 
 "SSL VPN" is still the name in many products. What they use, or should use, is TLS.
+
+A TLS VPN comes in two forms. A **portal** is a web page that leads to internal programs. It needs only a browser, and it reaches only what the portal offers. A **tunnel** needs a client program and carries any traffic, like the other two kinds.
+
+You will also read that IPsec opens the whole network, and a TLS VPN only single programs. The protocol does not decide that. The rules on the gateway do.
 
 WireGuard keeps the design small. Each end has a key pair, and a list called <Term id="allowed-ips">`AllowedIPs`</Term> connects keys with addresses. When sending, the list works like a route table: which peer owns this destination? When receiving, it works like a filter: may this peer use this sender address? A server does not answer packets without a valid key, so a port scan does not find it.
 
@@ -148,7 +155,7 @@ This has real advantages: one contract, one responsible party, and promised dela
 
 And one mistake should not survive: **MPLS separates, it does not encrypt.** The provider can read everything. The standard for these networks says so itself.
 
-What comes after it is often called <Term id="sd-wan">SD-WAN</Term>. Each branch gets one or two ordinary internet connections. A device builds encrypted tunnels over them, measures delay and loss, and sends each program over the better line. If the security functions move to the provider's cloud as well (web filter, access proxy, firewall), the sales word is SASE.
+What comes after it is often called <Term id="sd-wan">SD-WAN</Term>. Each branch gets one or two ordinary internet connections. A device builds encrypted tunnels over them, measures delay and loss, and sends each program over the better line. SD-WAN joins buildings, though, and many people no longer sit in one. If the security functions move to the provider's cloud as well (web filter, access proxy, firewall), the same rules apply at a desk, at home and on a train. The sales word for this is SASE.
 
 ### Changing a grown network
 
@@ -159,7 +166,8 @@ Projects of this kind rarely fail because of technology. They fail because nobod
 3. **Solve the addresses early.** Overlapping ranges are the most common obstacle.
 4. **Start with one unimportant branch,** and run old and new side by side.
 5. **Decide how to go back,** for each step, before you take it.
-6. **Move the rest in groups** and end the old contracts only after the last one.
+6. **Compare with the numbers from step 2.** If the new way is not better, find out why before you go on.
+7. **Move the rest in groups** and end the old contracts only after the last one.
 
 ## For software engineers
 
