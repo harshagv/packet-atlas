@@ -44,7 +44,7 @@
     "globals": "^17.15.1",
     "node-html-parser": "^9.0.22",
     "preact-render-to-string": "^6.8.4",
-    "typescript": "~6.0.3",
+    "typescript": "~7.1.2",
     "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   }
